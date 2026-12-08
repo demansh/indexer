@@ -91,6 +91,12 @@ curl localhost:8080/actuator/health/readiness
 
 Only the `health` Actuator endpoint is exposed.
 
+## Database migrations
+
+Flyway applies the migrations from `src/main/resources/db/migration` on application startup, in every role;
+applied versions are recorded in `flyway_schema_history`. Name new files `V<n>__<description>.sql` and never edit
+a migration that has already been applied: change the schema with a new one.
+
 ## Roles
 
 The role is set by the property `indexer.role` or the environment variable `INDEXER_ROLE`.

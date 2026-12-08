@@ -1,10 +1,11 @@
 ---
 id: 9
 title: Init Flyway migrations with a placeholder table
-status: todo
+status: done
 tags: [prepare]
 created: 2026-12-08
 ---
+
 # Scope
 Set up Flyway schema migrations applied on application startup. Depends on #8.
 
@@ -20,6 +21,10 @@ Set up Flyway schema migrations applied on application startup. Depends on #8.
 - The table exists only to verify the Flyway + jOOQ chain. It is removed later by a new migration
   when the first real table appears (story #2). Applied migrations are never edited.
 - Postgres `TEMPORARY` tables must not be used: they are session-scoped and invisible to jOOQ codegen.
+
+# Decision
+Migrations run on startup in every role with the single configured DB user; Flyway's Postgres lock makes
+concurrent startups safe. Per-role DB users with grants are deferred until real tables exist (story #2).
 
 # Acceptance criteria
 - On `docker compose up`, the app applies `V1`; `flyway_schema_history` contains it.
