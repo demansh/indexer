@@ -1,10 +1,11 @@
 ---
 id: 10
 title: Init jOOQ code generation against compose DB
-status: todo
+status: done
 tags: [prepare]
 created: 2026-12-08
 ---
+
 # Scope
 Generate jOOQ classes from the compose Postgres schema and commit them. Depends on #9.
 

@@ -97,6 +97,22 @@ Flyway applies the migrations from `src/main/resources/db/migration` on applicat
 applied versions are recorded in `flyway_schema_history`. Name new files `V<n>__<description>.sql` and never edit
 a migration that has already been applied: change the schema with a new one.
 
+## jOOQ code generation
+
+jOOQ classes for the `public` schema (without `flyway_schema_history`) live in `src/generated/java`, package
+`com.dem.indexer.db`. They are committed, so `./gradlew build` needs no database for codegen and Spotless ignores
+them. Codegen is not part of the build; after changing a migration, regenerate manually:
+
+```bash
+docker compose up -d db
+set -a && source .env && set +a
+./gradlew bootRun          # applies the migrations; stop it once started
+./gradlew jooqCodegen      # connects to 127.0.0.1:$DB_PORT/$DB_NAME as $DB_USER
+git add src/generated
+```
+
+Codegen reads `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` from the environment (defaults as in the table above).
+
 ## Roles
 
 The role is set by the property `indexer.role` or the environment variable `INDEXER_ROLE`.

@@ -20,3 +20,4 @@ committed jOOQ classes, formatting and integration test infrastructure.
 - #8 Init Docker Compose with Postgres and test infrastructure (depends on #7)
 - #9 Init Flyway migrations with a placeholder table (depends on #8)
 - #10 Init jOOQ code generation against compose DB (depends on #9)
+- #11 Drop placeholder table and regenerate jOOQ classes (depends on #10)
