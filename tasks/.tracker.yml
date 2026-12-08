@@ -1,0 +1,5 @@
+nextId: 8
+columns:
+  - todo
+  - doing
+  - done
