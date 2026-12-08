@@ -1,10 +1,11 @@
 ---
 id: 7
 title: Init an empty Spring Boot app
-status: todo
+status: done
 tags: [prepare]
 created: 2026-12-08
 ---
+
 # Scope
 Initialize an empty Spring Boot application in the repository root.
 
