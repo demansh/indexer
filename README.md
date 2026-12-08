@@ -8,6 +8,7 @@ Design and requirements live in [`docs/`](docs), work items in [`tasks/`](tasks)
 - JDK 25. Gradle runs on it and uses it as the toolchain for compiling and testing.
   With sdkman: `sdk use java 25.0.4-amzn` (or any installed Java 25).
 - No local Gradle needed: use the wrapper `./gradlew` (Gradle 9.9.3).
+- Docker with Compose v2: Postgres for local runs and Testcontainers for integration tests.
 
 ## Build
 
@@ -15,7 +16,7 @@ Design and requirements live in [`docs/`](docs), work items in [`tasks/`](tasks)
 ./gradlew build
 ```
 
-Compiles the code, runs `spotlessCheck` and all tests, and builds the jar `build/libs/indexer-0.0.1-SNAPSHOT.jar`.
+Compiles the code, runs `spotlessCheck` and all tests, and builds the jar `build/libs/indexer.jar`.
 
 The build fails on formatting violations. To fix the formatting of Java and Gradle Kotlin files:
 
@@ -30,18 +31,54 @@ The build fails on formatting violations. To fix the formatting of Java and Grad
 ./gradlew test --tests 'com.dem.indexer.role.IndexerRoleTest'
 ```
 
+Integration tests start their own Postgres (`postgres:18`) via Testcontainers; they need a running Docker daemon
+but never use the compose DB.
+
 Reports: `build/reports/tests/test/index.html`.
+
+## Configuration
+
+Local values live in `.env` (git-ignored). Create it from the template and fill in the values:
+
+```bash
+cp .env.example .env
+```
+
+| Variable       | Purpose                                         | Default     |
+|----------------|-------------------------------------------------|-------------|
+| `DB_HOST`      | Postgres host (set to `db` inside compose)      | `localhost` |
+| `DB_PORT`      | Postgres port; compose publishes it on 127.0.0.1 | `5432`      |
+| `DB_NAME`      | database name                                   | `indexer`   |
+| `DB_USER`      | database user                                   | `indexer`   |
+| `DB_PASSWORD`  | database password                               | required    |
+| `APP_PORT`     | host port published for the app in compose      | `8080`      |
+| `INDEXER_ROLE` | application role                                | `api`       |
+
+## Run with Docker Compose
+
+```bash
+./gradlew bootJar && docker compose up --build
+docker compose ps        # both db and app become healthy
+```
+
+The jar is built on the host and copied into the image; the app runs as a non-root user. Postgres data lives on the
+named volume `db-data` and survives `docker compose down`; `docker compose down -v` deletes it. The DB port is
+published only on `127.0.0.1`.
 
 ## Run locally
 
+Start only the DB in compose and the app on the host:
+
 ```bash
+docker compose up -d db
+set -a && source .env && set +a
 ./gradlew bootRun
 ```
 
 or from the built jar:
 
 ```bash
-java -jar build/libs/indexer-0.0.1-SNAPSHOT.jar
+java -jar build/libs/indexer.jar
 ```
 
 The app listens on port `8080`. Check it with:
@@ -66,7 +103,7 @@ The role is set by the property `indexer.role` or the environment variable `INDE
 
 ```bash
 INDEXER_ROLE=worker ./gradlew bootRun
-java -jar build/libs/indexer-0.0.1-SNAPSHOT.jar --indexer.role=discovery
+java -jar build/libs/indexer.jar --indexer.role=discovery
 ```
 
 An unknown role fails startup with `Failed to bind properties under 'indexer.role'`.

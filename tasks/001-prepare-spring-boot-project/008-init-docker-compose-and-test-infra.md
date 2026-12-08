@@ -1,10 +1,11 @@
 ---
 id: 8
 title: Init Docker Compose with Postgres and test infrastructure
-status: todo
+status: done
 tags: [prepare]
 created: 2026-12-08
 ---
+
 # Scope
 Run the application and Postgres as separate containers via Docker Compose, and set up integration tests.
 Depends on #7.
