@@ -16,11 +16,13 @@ Work items are tracked with `tt`, a file-based kanban tracker (source and full d
 - Create a task in a story: `tt new <title> --story <storyId> -t <tag>`
 - Change status: `tt start <id>` (→ `doing`), `tt done <id>` (→ `done`), `tt mv <id> <status>`
 - Move a task between stories: `tt assign <id> [storyId]`
+- Rename a task or story: `tt rename <id> <new title>` (updates `title` and renames the file or story folder)
 - Inspect: `tt ls`, `tt show <id>`, `tt path <id>`
 - Validate: `tt check`
 
 ### Rules
 - Never pick ids or edit `nextId` by hand; always create stories and tasks through `tt`.
+- Change titles only via `tt rename`, not by editing front-matter or renaming files by hand.
 - After creating a task, write its description in the file body below the front-matter.
 - A story `readme.md` contains: Goal, Definition of Done, list of tasks with dependencies.
 - A task contains: Scope (with dependencies), Versions, Requirements, Acceptance criteria; Decision if one was made.

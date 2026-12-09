@@ -17,4 +17,7 @@ discovery and crawling (see `docs/design.md`, "Site Discovery").
 # Tasks
 - #12 Prepare list of sites for index plan
 - #13 Create a storage for index plan (depends on #11)
-- #14 Implement data clearance job for index plan (depends on #12, #13)
+- #15 Implement index plan repository and list loading (depends on #12, #13)
+- #16 Implement site checker for clearance (depends on #12)
+- #14 Implement parallel clearance job for index plan (depends on #15, #16)
+- #17 Run clearance on 1000 real domains and report results (depends on #14)
