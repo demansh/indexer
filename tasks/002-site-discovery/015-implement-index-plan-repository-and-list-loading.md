@@ -1,7 +1,7 @@
 ---
 id: 15
 title: Implement index plan repository and list loading
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-09
 ---

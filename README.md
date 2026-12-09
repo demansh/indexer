@@ -53,6 +53,8 @@ cp .env.example .env
 | `DB_PASSWORD`  | database password                               | required    |
 | `APP_PORT`     | host port published for the app in compose      | `8080`      |
 | `INDEXER_ROLE` | application role                                | `api`       |
+| `INDEXER_CLEARANCE_INPUT_FILE` | site list for the index plan, one domain per line; Spring resource location (`classpath:` or `file:`) | `classpath:top-1m.txt` |
+| `INDEXER_CLEARANCE_LOAD_BATCH_SIZE` | rows per insert when loading the site list | `5000` |
 
 ## Run with Docker Compose
 

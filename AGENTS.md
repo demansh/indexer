@@ -31,3 +31,11 @@ Work items are tracked with `tt`, a file-based kanban tracker (source and full d
 - Mark a task `doing` when work on it starts and `done` only when all acceptance criteria are met.
 - Run `tt check` after any change in `tasks/`.
 - Commit changes in `tasks/` together with the code they describe.
+
+## Code conventions
+- Packages: shared data access in `com.dem.indexer.db.repo` (models in `db.repo.model`); a feature module such as
+  `com.dem.indexer.discovery` splits into `config`, `service` and `model`. Do not put handwritten code into
+  `com.dem.indexer.db` itself: it is the jOOQ codegen package.
+- Services and repositories are an interface plus an implementation. Name the implementation `Default<Interface>`
+  unless it is something specific. Service names contain `Service` (`IndexPlanLoadService`).
+- No comments in production code, except short Javadoc on service interfaces.

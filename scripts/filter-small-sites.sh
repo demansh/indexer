@@ -2,7 +2,7 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-input_txt="${1:-$script_dir/../docs/top-1m.txt}"
+input_txt="${1:-$script_dir/../src/main/resources/top-1m.txt}"
 output_txt="${2:-$script_dir/../docs/small-sites.txt}"
 top_sites_to_skip="${TOP_SITES_TO_SKIP:-50000}"
 pattern_files=("$script_dir/filters/big-sites.regex" "$script_dir/filters/wikis.regex")

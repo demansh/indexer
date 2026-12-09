@@ -11,6 +11,9 @@ spring:
 
 indexer:
   role: api
+  clearance:
+    input-file: ${INDEXER_CLEARANCE_INPUT_FILE:classpath:top-1m.txt}
+    load-batch-size: ${INDEXER_CLEARANCE_LOAD_BATCH_SIZE:5000}
 
 management:
   endpoints:
