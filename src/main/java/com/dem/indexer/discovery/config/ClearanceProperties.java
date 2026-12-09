@@ -12,15 +12,30 @@ public record ClearanceProperties(
         @DefaultValue("5s") Duration connectTimeout,
         @DefaultValue("10s") Duration headersTimeout,
         @DefaultValue("10s") Duration bodyReadTimeout,
-        String userAgent) {
+        String userAgent,
+        @DefaultValue("false") boolean enabled,
+        @DefaultValue("1000") int fetchBatchSize,
+        @DefaultValue("200") int concurrency,
+        @DefaultValue("1000") int progressLogEvery,
+        @DefaultValue("20s") Duration shutdownGracePeriod,
+        @DefaultValue("10") int maxConsecutiveDbErrors) {
 
     public ClearanceProperties {
-        if (loadBatchSize <= 0) {
-            throw new IllegalArgumentException("indexer.clearance.load-batch-size must be positive: " + loadBatchSize);
-        }
+        requirePositive("indexer.clearance.load-batch-size", loadBatchSize);
         requirePositive("indexer.clearance.connect-timeout", connectTimeout);
         requirePositive("indexer.clearance.headers-timeout", headersTimeout);
         requirePositive("indexer.clearance.body-read-timeout", bodyReadTimeout);
+        requirePositive("indexer.clearance.fetch-batch-size", fetchBatchSize);
+        requirePositive("indexer.clearance.concurrency", concurrency);
+        requirePositive("indexer.clearance.progress-log-every", progressLogEvery);
+        requirePositive("indexer.clearance.shutdown-grace-period", shutdownGracePeriod);
+        requirePositive("indexer.clearance.max-consecutive-db-errors", maxConsecutiveDbErrors);
+    }
+
+    private static void requirePositive(String propertyName, int value) {
+        if (value <= 0) {
+            throw new IllegalArgumentException(propertyName + " must be positive: " + value);
+        }
     }
 
     private static void requirePositive(String propertyName, Duration value) {

@@ -5,6 +5,9 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:indexer}
     username: ${DB_USER:indexer}
     password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 20
+      connection-timeout: 10000
   threads:
     virtual:
       enabled: true
@@ -12,12 +15,17 @@ spring:
 indexer:
   role: api
   clearance:
-    input-file: ${INDEXER_CLEARANCE_INPUT_FILE:classpath:top-1m.txt}
+    enabled: ${INDEXER_CLEARANCE_ENABLED:false}
     load-batch-size: ${INDEXER_CLEARANCE_LOAD_BATCH_SIZE:5000}
     connect-timeout: ${INDEXER_CLEARANCE_CONNECT_TIMEOUT:5s}
     headers-timeout: ${INDEXER_CLEARANCE_HEADERS_TIMEOUT:10s}
     body-read-timeout: ${INDEXER_CLEARANCE_BODY_READ_TIMEOUT:10s}
     user-agent: ${INDEXER_CLEARANCE_USER_AGENT:}
+    fetch-batch-size: ${INDEXER_CLEARANCE_FETCH_BATCH_SIZE:1000}
+    concurrency: ${INDEXER_CLEARANCE_CONCURRENCY:200}
+    progress-log-every: ${INDEXER_CLEARANCE_PROGRESS_LOG_EVERY:1000}
+    shutdown-grace-period: ${INDEXER_CLEARANCE_SHUTDOWN_GRACE_PERIOD:20s}
+    max-consecutive-db-errors: ${INDEXER_CLEARANCE_MAX_CONSECUTIVE_DB_ERRORS:10}
 
 management:
   endpoints:

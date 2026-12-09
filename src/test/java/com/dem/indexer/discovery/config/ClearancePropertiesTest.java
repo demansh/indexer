@@ -106,6 +106,67 @@ class ClearancePropertiesTest {
                 });
     }
 
+    @Test
+    void defaultsJobSettings() {
+        // GIVEN no clearance properties
+        // WHEN the context starts
+        contextRunner.run(context -> {
+            // THEN the job is disabled and its settings have their defaults
+            ClearanceProperties properties = context.getBean(ClearanceProperties.class);
+            assertThat(properties.enabled()).isFalse();
+            assertThat(properties.fetchBatchSize()).isEqualTo(1000);
+            assertThat(properties.concurrency()).isEqualTo(200);
+            assertThat(properties.progressLogEvery()).isEqualTo(1000);
+            assertThat(properties.shutdownGracePeriod()).isEqualTo(Duration.ofSeconds(20));
+            assertThat(properties.maxConsecutiveDbErrors()).isEqualTo(10);
+        });
+    }
+
+    @Test
+    void bindsJobSettings() {
+        // GIVEN custom job settings
+        // WHEN the context starts
+        contextRunner
+                .withPropertyValues(
+                        "indexer.clearance.enabled=true",
+                        "indexer.clearance.fetch-batch-size=10",
+                        "indexer.clearance.concurrency=5",
+                        "indexer.clearance.progress-log-every=50",
+                        "indexer.clearance.shutdown-grace-period=3s",
+                        "indexer.clearance.max-consecutive-db-errors=2")
+                .run(context -> {
+                    // THEN all of them are bound
+                    ClearanceProperties properties = context.getBean(ClearanceProperties.class);
+                    assertThat(properties.enabled()).isTrue();
+                    assertThat(properties.fetchBatchSize()).isEqualTo(10);
+                    assertThat(properties.concurrency()).isEqualTo(5);
+                    assertThat(properties.progressLogEvery()).isEqualTo(50);
+                    assertThat(properties.shutdownGracePeriod()).isEqualTo(Duration.ofSeconds(3));
+                    assertThat(properties.maxConsecutiveDbErrors()).isEqualTo(2);
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "fetch-batch-size=0",
+                "concurrency=0",
+                "progress-log-every=0",
+                "shutdown-grace-period=0s",
+                "max-consecutive-db-errors=0"
+            })
+    void rejectsNonPositiveJobSetting(String property) {
+        // GIVEN a job setting of zero
+        String propertyName = "indexer.clearance." + property.substring(0, property.indexOf('='));
+
+        // WHEN the context starts
+        contextRunner.withPropertyValues("indexer.clearance." + property).run(context -> {
+            // THEN startup fails naming the property
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).rootCause().hasMessageContaining(propertyName);
+        });
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EnableConfigurationProperties(ClearanceProperties.class)
     static class PropertiesConfiguration {}

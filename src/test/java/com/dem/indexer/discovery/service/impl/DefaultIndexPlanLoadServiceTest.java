@@ -106,7 +106,13 @@ class DefaultIndexPlanLoadServiceTest {
                         Duration.ofSeconds(5),
                         Duration.ofSeconds(10),
                         Duration.ofSeconds(10),
-                        null));
+                        null,
+                        false,
+                        1000,
+                        200,
+                        1000,
+                        Duration.ofSeconds(20),
+                        10));
     }
 
     private Path writeLines(String... lines) throws IOException {

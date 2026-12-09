@@ -26,8 +26,8 @@ class DefaultSiteCheckServiceTest {
     private static final Duration SHORT_TIMEOUT = Duration.ofMillis(500);
     private static final long SLOW_MILLIS = 3_000;
 
-    private final ClearanceProperties properties =
-            new ClearanceProperties(null, 1, Duration.ofSeconds(2), SHORT_TIMEOUT, SHORT_TIMEOUT, USER_AGENT);
+    private final ClearanceProperties properties = new ClearanceProperties(
+            null, 1, Duration.ofSeconds(2), SHORT_TIMEOUT, SHORT_TIMEOUT, USER_AGENT, false, 1, 1, 1, SHORT_TIMEOUT, 1);
     private final HttpClient httpClient = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
             .followRedirects(HttpClient.Redirect.NEVER)
@@ -408,8 +408,8 @@ class DefaultSiteCheckServiceTest {
     @Test
     void requiresUserAgent() {
         // GIVEN properties without a user agent
-        ClearanceProperties withoutUserAgent =
-                new ClearanceProperties(null, 1, SHORT_TIMEOUT, SHORT_TIMEOUT, SHORT_TIMEOUT, " ");
+        ClearanceProperties withoutUserAgent = new ClearanceProperties(
+                null, 1, SHORT_TIMEOUT, SHORT_TIMEOUT, SHORT_TIMEOUT, " ", false, 1, 1, 1, SHORT_TIMEOUT, 1);
 
         // WHEN the checker is created
         // THEN creation fails naming the property

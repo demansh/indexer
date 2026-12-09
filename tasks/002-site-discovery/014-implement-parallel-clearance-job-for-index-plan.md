@@ -1,7 +1,7 @@
 ---
 id: 14
 title: Implement parallel clearance job for index plan
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-09
 ---

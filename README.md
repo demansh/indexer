@@ -53,12 +53,18 @@ cp .env.example .env
 | `DB_PASSWORD`  | database password                               | required    |
 | `APP_PORT`     | host port published for the app in compose      | `8080`      |
 | `INDEXER_ROLE` | application role                                | `api`       |
-| `INDEXER_CLEARANCE_INPUT_FILE` | site list for the index plan, one domain per line; Spring resource location (`classpath:` or `file:`) | `classpath:top-1m.txt` |
+| `INDEXER_CLEARANCE_ENABLED` | run the clearance job on startup in the `discovery` role | `false` |
+| `INDEXER_CLEARANCE_INPUT_FILE` | site list for the index plan, one domain per line; Spring resource location (`classpath:` or `file:`); required when clearance is enabled | none |
 | `INDEXER_CLEARANCE_LOAD_BATCH_SIZE` | rows per insert when loading the site list | `5000` |
 | `INDEXER_CLEARANCE_USER_AGENT` | `User-Agent` of clearance requests; required in the `discovery` role | required |
 | `INDEXER_CLEARANCE_CONNECT_TIMEOUT` | TCP/TLS connect timeout of clearance requests | `5s` |
 | `INDEXER_CLEARANCE_HEADERS_TIMEOUT` | time from request to response headers | `10s` |
 | `INDEXER_CLEARANCE_BODY_READ_TIMEOUT` | deadline for reading a response body | `10s` |
+| `INDEXER_CLEARANCE_FETCH_BATCH_SIZE` | pending rows fetched per query by the clearance job | `1000` |
+| `INDEXER_CLEARANCE_CONCURRENCY` | sites checked at once | `200` |
+| `INDEXER_CLEARANCE_PROGRESS_LOG_EVERY` | log progress every N processed sites | `1000` |
+| `INDEXER_CLEARANCE_SHUTDOWN_GRACE_PERIOD` | time for sites in flight to finish on shutdown | `20s` |
+| `INDEXER_CLEARANCE_MAX_CONSECUTIVE_DB_ERRORS` | failed saves in a row that stop the job | `10` |
 
 ## Run with Docker Compose
 
@@ -136,3 +142,16 @@ java -jar build/libs/indexer.jar --indexer.role=discovery
 ```
 
 An unknown role fails startup with `Failed to bind properties under 'indexer.role'`.
+
+## Clearance job
+
+In the `discovery` role with `INDEXER_CLEARANCE_ENABLED=true` the app loads `INDEXER_CLEARANCE_INPUT_FILE` into
+`index_plan` after startup and checks every pending site (`clearance_status is null`) on virtual threads. The
+process keeps running when the job finishes; the totals are in the log. Run a single instance: two would check the
+same rows. The job can be restarted at any time: finished rows are never re-checked, and rows interrupted on
+shutdown or not saved stay pending for the next run.
+
+```bash
+INDEXER_ROLE=discovery INDEXER_CLEARANCE_ENABLED=true INDEXER_CLEARANCE_USER_AGENT='indexer/1.0 (+https://...)' \
+  INDEXER_CLEARANCE_INPUT_FILE=classpath:top-1m.txt java -jar build/libs/indexer.jar
+```

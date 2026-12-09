@@ -23,12 +23,12 @@ class IndexerApplicationTest {
     private ClearanceProperties clearanceProperties;
 
     @Test
-    void defaultInputFileIsBundledSiteList() {
+    void clearanceIsDisabledAndHasNoDefaultInputFile() {
         // GIVEN the default configuration
-        // WHEN the clearance input file is resolved
-        // THEN it is the site list bundled on the classpath
-        assertThat(clearanceProperties.inputFile().getFilename()).isEqualTo("top-1m.txt");
-        assertThat(clearanceProperties.inputFile().exists()).isTrue();
+        // WHEN the clearance properties are bound
+        // THEN the job is disabled and no input file is set
+        assertThat(clearanceProperties.enabled()).isFalse();
+        assertThat(clearanceProperties.inputFile()).isNull();
     }
 
     @Test
