@@ -34,7 +34,9 @@ Work items are tracked with `tt`, a file-based kanban tracker (source and full d
 
 ## Code conventions
 - Packages: shared data access in `com.dem.indexer.db.repo` (models in `db.repo.model`); a feature module such as
-  `com.dem.indexer.discovery` splits into `config`, `service` and `model`. Do not put handwritten code into
+  `com.dem.indexer.discovery` splits into `config`, `service` and `model`. `service` has two sub-packages:
+  `service.interfaces` for service and strategy interfaces, `service.impl` for their implementations
+  and package-private helpers; tests mirror this layout. Do not put handwritten code into
   `com.dem.indexer.db` itself: it is the jOOQ codegen package.
 - Services and repositories are an interface plus an implementation. Name the implementation `Default<Interface>`
   unless it is something specific. Service names contain `Service` (`IndexPlanLoadService`).

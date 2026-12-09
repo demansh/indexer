@@ -1,4 +1,4 @@
-package com.dem.indexer.discovery.service;
+package com.dem.indexer.discovery.service.interfaces;
 
 import static com.dem.indexer.db.Tables.INDEX_PLAN;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,7 +18,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-@SpringBootTest(properties = {"indexer.role=discovery", "indexer.clearance.load-batch-size=2"})
+@SpringBootTest(
+        properties = {
+            "indexer.role=discovery",
+            "indexer.clearance.load-batch-size=2",
+            "indexer.clearance.user-agent=indexer-test"
+        })
 @Import(TestcontainersConfiguration.class)
 class IndexPlanLoadServiceIntegrationTest {
 

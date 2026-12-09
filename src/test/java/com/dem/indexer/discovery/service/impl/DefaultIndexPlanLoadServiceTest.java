@@ -1,4 +1,4 @@
-package com.dem.indexer.discovery.service;
+package com.dem.indexer.discovery.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,10 +8,12 @@ import com.dem.indexer.db.repo.model.ClearanceResult;
 import com.dem.indexer.db.repo.model.PendingSite;
 import com.dem.indexer.discovery.config.ClearanceProperties;
 import com.dem.indexer.discovery.model.LoadSummary;
+import com.dem.indexer.discovery.service.interfaces.IndexPlanLoadService;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -99,7 +101,12 @@ class DefaultIndexPlanLoadServiceTest {
         return new DefaultIndexPlanLoadService(
                 repository,
                 new ClearanceProperties(
-                        inputFile == null ? null : new FileSystemResource(inputFile), SMALL_BATCH_SIZE));
+                        inputFile == null ? null : new FileSystemResource(inputFile),
+                        SMALL_BATCH_SIZE,
+                        Duration.ofSeconds(5),
+                        Duration.ofSeconds(10),
+                        Duration.ofSeconds(10),
+                        null));
     }
 
     private Path writeLines(String... lines) throws IOException {

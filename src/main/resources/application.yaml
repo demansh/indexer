@@ -14,6 +14,10 @@ indexer:
   clearance:
     input-file: ${INDEXER_CLEARANCE_INPUT_FILE:classpath:top-1m.txt}
     load-batch-size: ${INDEXER_CLEARANCE_LOAD_BATCH_SIZE:5000}
+    connect-timeout: ${INDEXER_CLEARANCE_CONNECT_TIMEOUT:5s}
+    headers-timeout: ${INDEXER_CLEARANCE_HEADERS_TIMEOUT:10s}
+    body-read-timeout: ${INDEXER_CLEARANCE_BODY_READ_TIMEOUT:10s}
+    user-agent: ${INDEXER_CLEARANCE_USER_AGENT:}
 
 management:
   endpoints:

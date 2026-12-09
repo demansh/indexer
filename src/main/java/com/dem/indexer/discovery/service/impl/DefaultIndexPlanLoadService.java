@@ -1,8 +1,9 @@
-package com.dem.indexer.discovery.service;
+package com.dem.indexer.discovery.service.impl;
 
 import com.dem.indexer.db.repo.IndexPlanRepository;
 import com.dem.indexer.discovery.config.ClearanceProperties;
 import com.dem.indexer.discovery.model.LoadSummary;
+import com.dem.indexer.discovery.service.interfaces.IndexPlanLoadService;
 import com.dem.indexer.role.ConditionalOnDiscoveryRole;
 import java.io.BufferedReader;
 import java.io.IOException;

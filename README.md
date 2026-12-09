@@ -55,6 +55,10 @@ cp .env.example .env
 | `INDEXER_ROLE` | application role                                | `api`       |
 | `INDEXER_CLEARANCE_INPUT_FILE` | site list for the index plan, one domain per line; Spring resource location (`classpath:` or `file:`) | `classpath:top-1m.txt` |
 | `INDEXER_CLEARANCE_LOAD_BATCH_SIZE` | rows per insert when loading the site list | `5000` |
+| `INDEXER_CLEARANCE_USER_AGENT` | `User-Agent` of clearance requests; required in the `discovery` role | required |
+| `INDEXER_CLEARANCE_CONNECT_TIMEOUT` | TCP/TLS connect timeout of clearance requests | `5s` |
+| `INDEXER_CLEARANCE_HEADERS_TIMEOUT` | time from request to response headers | `10s` |
+| `INDEXER_CLEARANCE_BODY_READ_TIMEOUT` | deadline for reading a response body | `10s` |
 
 ## Run with Docker Compose
 

@@ -1,4 +1,4 @@
-package com.dem.indexer.discovery.service;
+package com.dem.indexer.discovery.service.interfaces;
 
 import com.dem.indexer.discovery.model.LoadSummary;
 

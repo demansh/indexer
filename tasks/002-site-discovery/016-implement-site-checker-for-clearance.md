@@ -1,7 +1,7 @@
 ---
 id: 16
 title: Implement site checker for clearance
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-09
 ---
