@@ -1,10 +1,11 @@
 ---
 id: 11
 title: Drop placeholder table and regenerate jOOQ classes
-status: todo
+status: done
 tags: [prepare]
 created: 2026-12-08
 ---
+
 # Scope
 Remove the temporary `placeholder` table and the code that depends on it, leaving the project with an empty schema
 and no generated table classes. Depends on #10.

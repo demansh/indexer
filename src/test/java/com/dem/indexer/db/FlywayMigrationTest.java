@@ -3,6 +3,7 @@ package com.dem.indexer.db;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dem.indexer.TestcontainersConfiguration;
+import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.Test;
@@ -22,29 +23,29 @@ class FlywayMigrationTest {
     private Flyway flyway;
 
     @Test
-    void placeholderTableExistsAfterStartup() {
+    void publicSchemaHasNoApplicationTablesAfterStartup() {
         // GIVEN an application started against an empty database
-        // WHEN the public schema is inspected
-        boolean exists = jdbcClient
-                .sql("select to_regclass('public.placeholder') is not null")
-                .query(Boolean.class)
-                .single();
+        // WHEN the tables of the public schema are listed
+        List<String> tableNames = jdbcClient
+                .sql("select table_name from information_schema.tables where table_schema = 'public'")
+                .query(String.class)
+                .list();
 
-        // THEN the placeholder table has been created by the migrations
-        assertThat(exists).isTrue();
+        // THEN only the Flyway schema history remains, the table created by V1 has been dropped by V2
+        assertThat(tableNames).containsExactly("flyway_schema_history");
     }
 
     @Test
-    void firstMigrationIsRecordedInSchemaHistory() {
+    void allMigrationsAreRecordedInSchemaHistory() {
         // GIVEN an application started against an empty database
-        // WHEN the schema history is read
-        Boolean isFirstMigrationSuccessful = jdbcClient
-                .sql("select success from flyway_schema_history where version = '1'")
-                .query(Boolean.class)
-                .single();
+        // WHEN the successful versions are read from the schema history
+        List<String> appliedVersions = jdbcClient
+                .sql("select version from flyway_schema_history where success order by installed_rank")
+                .query(String.class)
+                .list();
 
-        // THEN V1 is recorded as successfully applied
-        assertThat(isFirstMigrationSuccessful).isTrue();
+        // THEN V1 and V2 are recorded as successfully applied
+        assertThat(appliedVersions).containsExactly("1", "2");
     }
 
     @Test

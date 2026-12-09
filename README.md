@@ -101,7 +101,8 @@ a migration that has already been applied: change the schema with a new one.
 
 jOOQ classes for the `public` schema (without `flyway_schema_history`) live in `src/generated/java`, package
 `com.dem.indexer.db`. They are committed, so `./gradlew build` needs no database for codegen and Spotless ignores
-them. Codegen is not part of the build; after changing a migration, regenerate manually:
+them. jOOQ generates nothing for a schema without tables, so the directory may be absent. Codegen is not part of
+the build; after changing a migration, regenerate manually:
 
 ```bash
 docker compose up -d db
