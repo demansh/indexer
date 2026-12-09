@@ -23,7 +23,7 @@ class FlywayMigrationTest {
     private Flyway flyway;
 
     @Test
-    void publicSchemaHasNoApplicationTablesAfterStartup() {
+    void publicSchemaHasIndexPlanTableAfterStartup() {
         // GIVEN an application started against an empty database
         // WHEN the tables of the public schema are listed
         List<String> tableNames = jdbcClient
@@ -31,8 +31,8 @@ class FlywayMigrationTest {
                 .query(String.class)
                 .list();
 
-        // THEN only the Flyway schema history remains, the table created by V1 has been dropped by V2
-        assertThat(tableNames).containsExactly("flyway_schema_history");
+        // THEN the table created by V1 has been dropped by V2 and V3 has created index_plan
+        assertThat(tableNames).containsExactlyInAnyOrder("flyway_schema_history", "index_plan");
     }
 
     @Test
@@ -44,8 +44,8 @@ class FlywayMigrationTest {
                 .query(String.class)
                 .list();
 
-        // THEN V1 and V2 are recorded as successfully applied
-        assertThat(appliedVersions).containsExactly("1", "2");
+        // THEN V1, V2 and V3 are recorded as successfully applied
+        assertThat(appliedVersions).containsExactly("1", "2", "3");
     }
 
     @Test

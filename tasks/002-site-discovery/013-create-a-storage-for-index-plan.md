@@ -1,7 +1,7 @@
 ---
 id: 13
 title: Create a storage for index plan
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-09
 ---
