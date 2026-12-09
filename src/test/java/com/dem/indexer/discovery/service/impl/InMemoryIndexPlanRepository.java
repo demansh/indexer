@@ -2,6 +2,7 @@ package com.dem.indexer.discovery.service.impl;
 
 import com.dem.indexer.db.repo.IndexPlanRepository;
 import com.dem.indexer.db.repo.model.ClearanceResult;
+import com.dem.indexer.db.repo.model.IndexPlanEntry;
 import com.dem.indexer.db.repo.model.PendingSite;
 import java.time.OffsetDateTime;
 import java.util.Collection;
@@ -53,6 +54,16 @@ final class InMemoryIndexPlanRepository implements IndexPlanRepository {
             throw new IllegalStateException("save failed for " + id);
         }
         rows.computeIfPresent(id, (key, row) -> new Row(row.domain(), result, clearedAt));
+    }
+
+    @Override
+    public List<IndexPlanEntry> fetchPage(long offset, int limit) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public long countAll() {
+        throw new UnsupportedOperationException();
     }
 
     InMemoryIndexPlanRepository withSites(int count) {

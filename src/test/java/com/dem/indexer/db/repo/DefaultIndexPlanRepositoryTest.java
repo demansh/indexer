@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dem.indexer.TestcontainersConfiguration;
 import com.dem.indexer.db.repo.model.ClearanceResult;
+import com.dem.indexer.db.repo.model.IndexPlanEntry;
 import com.dem.indexer.db.repo.model.PendingSite;
 import com.dem.indexer.db.tables.records.IndexPlanRecord;
 import java.time.OffsetDateTime;
@@ -144,6 +145,51 @@ class DefaultIndexPlanRepositoryTest {
                         repository.saveClearance(Long.MAX_VALUE, ClearanceResult.failed(null, null, "dns"), CLEARED_AT))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(String.valueOf(Long.MAX_VALUE));
+    }
+
+    @Test
+    void fetchPageReturnsAllColumnsInIdOrderWithOffset() {
+        // GIVEN three domains, the second one cleared
+        repository.insertDomains(List.of("a.com", "b.com", "c.com"));
+        List<PendingSite> all = repository.fetchPending(0, 10);
+        repository.saveClearance(
+                all.get(1).id(), ClearanceResult.failed("https://b.com/", null, "robots_404"), CLEARED_AT);
+
+        // WHEN a page of two rows is fetched after skipping the first row
+        List<IndexPlanEntry> page = repository.fetchPage(1, 2);
+
+        // THEN the second and third rows are returned with every column
+        assertThat(page).extracting(IndexPlanEntry::domain).containsExactly("b.com", "c.com");
+        IndexPlanEntry cleared = page.getFirst();
+        assertThat(cleared.id()).isEqualTo(all.get(1).id());
+        assertThat(cleared.canonicalUrl()).isEqualTo("https://b.com/");
+        assertThat(cleared.robotsTxtUrl()).isNull();
+        assertThat(cleared.clearanceStatus()).isEqualTo("failed");
+        assertThat(cleared.clearanceError()).isEqualTo("robots_404");
+        assertThat(cleared.lastClearanceAt()).isEqualTo(CLEARED_AT);
+        assertThat(cleared.createdAt()).isNotNull();
+        assertThat(page.get(1).clearanceStatus()).isNull();
+    }
+
+    @Test
+    void fetchPageRejectsInvalidArguments() {
+        // GIVEN a negative offset or a non-positive limit
+        // WHEN a page is fetched
+        // THEN the call is rejected
+        assertThatThrownBy(() -> repository.fetchPage(-1, 10)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> repository.fetchPage(0, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void countAllCountsEveryRow() {
+        // GIVEN two domains, one of them cleared
+        repository.insertDomains(List.of("a.com", "b.com"));
+        long id = repository.fetchPending(0, 1).getFirst().id();
+        repository.saveClearance(id, ClearanceResult.failed(null, null, "dns"), CLEARED_AT);
+
+        // WHEN the rows are counted
+        // THEN pending and cleared rows are both counted
+        assertThat(repository.countAll()).isEqualTo(2);
     }
 
     private IndexPlanRecord fetchRecord(long id) {

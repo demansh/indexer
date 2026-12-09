@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dem.indexer.db.repo.IndexPlanRepository;
 import com.dem.indexer.db.repo.model.ClearanceResult;
+import com.dem.indexer.db.repo.model.IndexPlanEntry;
 import com.dem.indexer.db.repo.model.PendingSite;
 import com.dem.indexer.discovery.config.ClearanceProperties;
 import com.dem.indexer.discovery.model.LoadSummary;
@@ -137,6 +138,16 @@ class DefaultIndexPlanLoadServiceTest {
 
         @Override
         public void saveClearance(long id, ClearanceResult result, OffsetDateTime clearedAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<IndexPlanEntry> fetchPage(long offset, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public long countAll() {
             throw new UnsupportedOperationException();
         }
     }

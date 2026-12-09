@@ -1,0 +1,13 @@
+package com.dem.indexer.db.repo.model;
+
+import java.time.OffsetDateTime;
+
+public record IndexPlanEntry(
+        long id,
+        String domain,
+        String canonicalUrl,
+        String robotsTxtUrl,
+        String clearanceStatus,
+        String clearanceError,
+        OffsetDateTime lastClearanceAt,
+        OffsetDateTime createdAt) {}

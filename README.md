@@ -143,6 +143,26 @@ java -jar build/libs/indexer.jar --indexer.role=discovery
 
 An unknown role fails startup with `Failed to bind properties under 'indexer.role'`.
 
+## Admin API
+
+Served only in the `api` role, without authentication: keep the port internal. It reads the shared DB, so a separate
+`api` instance can watch the clearance job running in the `discovery` role.
+
+`GET /admin/index-plan?page=<n>&size=<n>` returns the rows of `index_plan` ordered by `id` as JSON: `page` is
+zero-based (default `0`), `size` defaults to `50`, max `500`. `next` is the URL of the next page with the same
+`size`, or `null` on the last page. Invalid values give `400`; a page past the end gives an empty `items` list with
+the real totals.
+
+```bash
+curl 'localhost:8080/admin/index-plan?page=0&size=2'
+# {"page":0,"size":2,"totalItems":5,"totalPages":3,
+#  "next":"http://localhost:8080/admin/index-plan?page=1&size=2","items":[{"id":1,"domain":"a.com",
+#   "canonicalUrl":"https://www.a.com/","robotsTxtUrl":"https://www.a.com/robots.txt","clearanceStatus":"success",
+#   "clearanceError":null,"lastClearanceAt":"2026-12-09T10:00:00Z","createdAt":"2026-12-09T09:00:00Z"},...]}
+```
+
+`clearanceStatus` is `success`, `failed` or `null` for a pending site.
+
 ## Clearance job
 
 In the `discovery` role with `INDEXER_CLEARANCE_ENABLED=true` the app loads `INDEXER_CLEARANCE_INPUT_FILE` into

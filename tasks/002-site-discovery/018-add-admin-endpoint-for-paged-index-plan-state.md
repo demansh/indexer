@@ -1,7 +1,7 @@
 ---
 id: 18
 title: Add admin endpoint for paged index plan state
-status: todo
+status: done
 tags: [admin]
 created: 2026-12-09
 ---
@@ -27,7 +27,9 @@ clearance results in a browser. No authentication. Depends on #13, #15.
 ## Endpoint
 - `GET /admin/index-plan?page=<n>&size=<n>`; `page` is zero-based (default `0`), `size` defaults to `50`, max `500`.
 - Response:
-  `{ "page", "size", "totalItems", "totalPages", "items": [ ... ] }`.
+  `{ "page", "size", "totalItems", "totalPages", "next", "items": [ ... ] }`.
+- `next` is the absolute URL of the next page with the same `size`, built from the request; `null` on the last page
+  and on a page past the end.
 - Each item has every column of `index_plan`: `id`, `domain`, `canonicalUrl`, `robotsTxtUrl`, `clearanceStatus`
   (`success`, `failed` or `null` for pending), `clearanceError`, `lastClearanceAt`, `createdAt`; timestamps in
   ISO-8601, null values are present as `null`.
@@ -43,7 +45,7 @@ clearance results in a browser. No authentication. Depends on #13, #15.
 
 # Acceptance criteria
 - An integration test (Testcontainers) with a few rows in different states checks the JSON of the first page,
-  a middle page, a page past the end and the totals.
+  a middle page, the last page, a page past the end, the totals and the `next` link.
 - Defaults are applied when `page` and `size` are absent.
 - Invalid `page` or `size` gives `400`.
 - The endpoint is not available in the `discovery` and `worker` roles (`404`).

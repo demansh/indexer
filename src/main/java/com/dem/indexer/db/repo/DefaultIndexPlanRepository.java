@@ -3,12 +3,14 @@ package com.dem.indexer.db.repo;
 import static com.dem.indexer.db.Tables.INDEX_PLAN;
 
 import com.dem.indexer.db.repo.model.ClearanceResult;
+import com.dem.indexer.db.repo.model.IndexPlanEntry;
 import com.dem.indexer.db.repo.model.PendingSite;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import org.jooq.DSLContext;
+import org.jooq.Records;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
@@ -62,5 +64,34 @@ public class DefaultIndexPlanRepository implements IndexPlanRepository {
             throw new IllegalStateException(
                     "Expected to update one index_plan row with id " + id + " but updated " + updatedRows);
         }
+    }
+
+    @Override
+    public List<IndexPlanEntry> fetchPage(long offset, int limit) {
+        if (offset < 0) {
+            throw new IllegalArgumentException("offset must not be negative: " + offset);
+        }
+        if (limit <= 0) {
+            throw new IllegalArgumentException("limit must be positive: " + limit);
+        }
+        return dsl.select(
+                        INDEX_PLAN.ID,
+                        INDEX_PLAN.DOMAIN,
+                        INDEX_PLAN.CANONICAL_URL,
+                        INDEX_PLAN.ROBOTS_TXT_URL,
+                        INDEX_PLAN.CLEARANCE_STATUS,
+                        INDEX_PLAN.CLEARANCE_ERROR,
+                        INDEX_PLAN.LAST_CLEARANCE_AT,
+                        INDEX_PLAN.CREATED_AT)
+                .from(INDEX_PLAN)
+                .orderBy(INDEX_PLAN.ID)
+                .limit(limit)
+                .offset(offset)
+                .fetch(Records.mapping(IndexPlanEntry::new));
+    }
+
+    @Override
+    public long countAll() {
+        return dsl.selectCount().from(INDEX_PLAN).fetchSingle().value1();
     }
 }
