@@ -1,7 +1,7 @@
 ---
 id: 21
 title: Implement sitemap repository and storage service
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-10
 ---
