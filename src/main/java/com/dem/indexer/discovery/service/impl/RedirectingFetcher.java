@@ -123,7 +123,6 @@ final class RedirectingFetcher {
 
     private static FetchFailure bodyFailure(Throwable cause) {
         return switch (cause) {
-            case LimitedBodySubscriber.BodyTooLargeException ignored -> FetchFailure.tooLarge();
             case IOException ioException -> FetchFailure.fromIoException(ioException);
             default -> FetchFailure.connect();
         };

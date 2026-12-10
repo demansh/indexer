@@ -1,7 +1,7 @@
 ---
 id: 19
 title: Accept oversized homepage and robots.txt in site checker
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-10
 ---
@@ -28,3 +28,7 @@ No new dependencies.
 - A robots.txt larger than 512 KiB that does not start like HTML is accepted.
 - No more than the limit is buffered in memory for either body.
 - Tests cover both oversized cases and the unreadable-body case.
+
+# Decision
+`LimitedBodySubscriber` keeps at most `maxBytes`: the chunk that crosses the limit is cut, the body completes
+with the bytes read and the subscription is cancelled. `too_large` / `robots_too_large` are removed.

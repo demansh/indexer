@@ -53,10 +53,6 @@ record FetchFailure(String reason, Stage stage) {
         return new FetchFailure("html", Stage.CONTENT);
     }
 
-    static FetchFailure tooLarge() {
-        return new FetchFailure("too_large", Stage.CONTENT);
-    }
-
     static FetchFailure foreignHost() {
         return new FetchFailure("foreign_host", Stage.CONTENT);
     }

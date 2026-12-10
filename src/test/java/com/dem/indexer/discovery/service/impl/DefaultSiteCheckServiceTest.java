@@ -374,35 +374,74 @@ class DefaultSiteCheckServiceTest {
     }
 
     @Test
-    void failsOnHomepageOverOneMegabyte() throws InterruptedException {
-        // GIVEN a homepage one byte over 1 MB
+    void acceptsHomepageOverOneMegabyte() throws InterruptedException {
+        // GIVEN an HTML homepage far over 1 MB and a valid robots.txt
         MockSite site = site().on(
                         "/",
                         exchange -> MockSite.streamBytes(
-                                exchange, "text/html", DefaultSiteCheckService.MAX_HOMEPAGE_BYTES + 1))
+                                exchange, "text/html", 20 * DefaultSiteCheckService.MAX_HOMEPAGE_BYTES))
                 .robotsTxt();
 
         // WHEN the site is checked
         ClearanceResult result = checkWith(List.of(site));
 
-        // THEN the check fails with too large
-        assertThat(result).isEqualTo(ClearanceResult.failed(null, null, "too_large"));
+        // THEN the check succeeds
+        assertThat(result).isEqualTo(ClearanceResult.success(site.rootUrl(), site.rootUrl() + "robots.txt"));
     }
 
     @Test
-    void failsOnRobotsTxtOver512Kilobytes() throws InterruptedException {
-        // GIVEN a robots.txt one byte over 512 KB
+    void acceptsRobotsTxtOver512Kilobytes() throws InterruptedException {
+        // GIVEN a plain text robots.txt far over 512 KB
         MockSite site = site().html("/")
                 .on(
                         "/robots.txt",
                         exchange -> MockSite.streamBytes(
-                                exchange, "text/plain", DefaultSiteCheckService.MAX_ROBOTS_TXT_BYTES + 1));
+                                exchange, "text/plain", 20 * DefaultSiteCheckService.MAX_ROBOTS_TXT_BYTES));
 
         // WHEN the site is checked
         ClearanceResult result = checkWith(List.of(site));
 
-        // THEN the check fails with robots_too_large and keeps the canonical URL
-        assertThat(result).isEqualTo(ClearanceResult.failed(site.rootUrl(), null, "robots_too_large"));
+        // THEN the check succeeds
+        assertThat(result).isEqualTo(ClearanceResult.success(site.rootUrl(), site.rootUrl() + "robots.txt"));
+    }
+
+    @Test
+    void rejectsHtmlRobotsTxtOver512Kilobytes() throws InterruptedException {
+        // GIVEN an HTML page over 512 KB served as text/plain robots.txt
+        MockSite site = site().html("/")
+                .on(
+                        "/robots.txt",
+                        exchange -> MockSite.streamBytes(
+                                exchange,
+                                "text/plain",
+                                "<!doctype html>",
+                                2 * DefaultSiteCheckService.MAX_ROBOTS_TXT_BYTES));
+
+        // WHEN the site is checked
+        ClearanceResult result = checkWith(List.of(site));
+
+        // THEN the check fails with robots_html and keeps the canonical URL
+        assertThat(result).isEqualTo(ClearanceResult.failed(site.rootUrl(), null, "robots_html"));
+    }
+
+    @Test
+    void failsOnHomepageBodyCutOff() throws InterruptedException {
+        // GIVEN a homepage that announces a longer body than it sends and closes the connection
+        MockSite site = site().on("/", exchange -> {
+                    exchange.getResponseHeaders().add("Content-Type", "text/html");
+                    exchange.sendResponseHeaders(200, 10_000);
+                    OutputStream out = exchange.getResponseBody();
+                    out.write("<html>".getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                    exchange.close();
+                })
+                .robotsTxt();
+
+        // WHEN the site is checked
+        ClearanceResult result = checkWith(List.of(site));
+
+        // THEN the check fails with a connection error
+        assertThat(result).isEqualTo(ClearanceResult.failed(null, null, "connect"));
     }
 
     @Test

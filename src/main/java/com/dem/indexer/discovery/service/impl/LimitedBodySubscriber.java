@@ -10,12 +10,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 final class LimitedBodySubscriber implements Flow.Subscriber<List<ByteBuffer>> {
 
-    static final class BodyTooLargeException extends RuntimeException {
-        BodyTooLargeException(int maxBytes) {
-            super("body exceeds " + maxBytes + " bytes", null, false, false);
-        }
-    }
-
     private final int maxBytes;
     private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
     private final CompletableFuture<byte[]> body = new CompletableFuture<>();
@@ -55,14 +49,15 @@ final class LimitedBodySubscriber implements Flow.Subscriber<List<ByteBuffer>> {
             return;
         }
         for (ByteBuffer item : items) {
-            if (buffer.size() + item.remaining() > maxBytes) {
-                body.completeExceptionally(new BodyTooLargeException(maxBytes));
+            int remainingCapacity = maxBytes - buffer.size();
+            byte[] chunk = new byte[Math.min(item.remaining(), remainingCapacity)];
+            item.get(chunk);
+            buffer.writeBytes(chunk);
+            if (buffer.size() >= maxBytes) {
+                body.complete(buffer.toByteArray());
                 cancelSubscription();
                 return;
             }
-            byte[] chunk = new byte[item.remaining()];
-            item.get(chunk);
-            buffer.writeBytes(chunk);
         }
         subscription.get().request(1);
     }

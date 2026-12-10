@@ -94,12 +94,18 @@ final class MockSite implements AutoCloseable {
     }
 
     static void streamBytes(HttpExchange exchange, String contentType, int size) throws IOException {
+        streamBytes(exchange, contentType, "", size);
+    }
+
+    static void streamBytes(HttpExchange exchange, String contentType, String prefix, int size) throws IOException {
         exchange.getResponseHeaders().add("Content-Type", contentType);
         exchange.sendResponseHeaders(200, 0);
+        byte[] prefixBytes = prefix.getBytes(StandardCharsets.UTF_8);
         byte[] chunk = new byte[8192];
         Arrays.fill(chunk, (byte) 'a');
         try (OutputStream out = exchange.getResponseBody()) {
-            for (int written = 0; written < size; written += chunk.length) {
+            out.write(prefixBytes);
+            for (int written = prefixBytes.length; written < size; written += chunk.length) {
                 out.write(chunk, 0, Math.min(chunk.length, size - written));
             }
         } catch (IOException ignored) {

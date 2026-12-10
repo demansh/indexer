@@ -54,8 +54,8 @@ result. No database and no concurrency. Depends on #12; reuses `ClearanceResult`
 - Requests of one site are sequential: one request at a time. No retries.
 - Properties under `indexer.clearance`: connect timeout (default 5 s), timeout until headers (default 10 s),
   body read deadline (default 10 s). A slow body past the deadline is `timeout`.
-- Read at most 1 MB of the homepage and 512 KB of robots.txt. A larger body is an error (`too_large`,
-  `robots_too_large`); stop reading once the limit is exceeded.
+- Read at most 1 MB of the homepage and 512 KB of robots.txt. ~~A larger body is an error (`too_large`,
+  `robots_too_large`)~~ — superseded by #19: a larger body is read up to the limit and the rest is cancelled.
 - Descriptive `User-Agent` from the required property `indexer.clearance.user-agent`, no default.
 
 # Acceptance criteria
