@@ -33,6 +33,8 @@ indexer:
     max-failures: 6
     jitter: 0.1
     idle-poll-interval: 5m
+  robots:
+    max-age: 24h
 
 management:
   endpoints:

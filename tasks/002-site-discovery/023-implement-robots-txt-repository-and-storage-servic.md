@@ -1,7 +1,7 @@
 ---
 id: 23
 title: Implement robots.txt repository and storage service
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-10
 ---
@@ -17,6 +17,13 @@ separate tasks and use this layer. Depends on #22.
   robots.txt and the sitemaps (#21) of a site atomically.
 - The refresh rule lives in the service, with the maximum age as a property, so the Index Worker and a repeated
   discovery use the same rule.
+- Effective access for statuses other than 2xx, 4xx and 5xx (a final 1xx or 3xx after redirects) is `allow_all`,
+  the same as 4xx: such a robots.txt cannot be read, and the server did not report its own failure.
+- `RobotsFetchResult.response` drops the body of a non-2xx response, so the fetcher can pass whatever it read.
+- A `304` that does not return `ETag` or `Last-Modified` keeps the stored value instead of clearing it.
+- `RobotsStorageService` also has `isStale(StoredRobots)`, so a caller that already loaded the row can apply the
+  refresh rule without a second query. The service runs in the `discovery` role, like the sitemap service, because
+  the `Clock` bean exists only there; the Index Worker will add its own `Clock` when it needs the service.
 
 # Versions
 - jOOQ classes from #22, Spring transactions from the existing setup; no new libraries
