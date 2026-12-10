@@ -22,3 +22,4 @@ discovery and crawling (see `docs/design.md`, "Site Discovery").
 - #14 Implement parallel clearance job for index plan (depends on #15, #16)
 - #17 Run clearance on 1000 real domains and report results (depends on #14)
 - #18 Add admin endpoint for paged index plan state (depends on #13, #15)
+- #19 Accept oversized homepage and robots.txt in site checker (depends on #16; found by #17)

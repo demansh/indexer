@@ -51,15 +51,12 @@ sourceSets {
     }
 }
 
-val dbPort = providers.environmentVariable("DB_PORT").orElse("5432")
-val dbName = providers.environmentVariable("DB_NAME").orElse("indexer")
-
 jooq {
     configuration {
         jdbc {
             driver = "org.postgresql.Driver"
-            url = "jdbc:postgresql://127.0.0.1:${dbPort.get()}/${dbName.get()}"
-            user = providers.environmentVariable("DB_USER").orElse("indexer").get()
+            url = "jdbc:postgresql://127.0.0.1:5432/indexer"
+            user = "indexer"
             password = providers.environmentVariable("DB_PASSWORD").orElse("").get()
         }
         generator {

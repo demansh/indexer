@@ -7,3 +7,6 @@ bin/
 .kotlin/
 
 .env
+
+data/
+docs/small-sites.txt

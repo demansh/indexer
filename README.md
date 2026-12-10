@@ -38,44 +38,57 @@ Reports: `build/reports/tests/test/index.html`.
 
 ## Configuration
 
-Local values live in `.env` (git-ignored). Create it from the template and fill in the values:
+All settings live in `src/main/resources/application.yaml`; change them there and rebuild the jar. The DB is `indexer`
+on port `5432`, user `indexer`. Only these values come from the environment:
+
+| Variable       | Purpose                                                             | Default     |
+|----------------|---------------------------------------------------------------------|-------------|
+| `DB_PASSWORD`  | database password; kept in the git-ignored `.env`                   | required    |
+| `DB_HOST`      | Postgres host; compose sets it to `db`                              | `localhost` |
+| `INDEXER_ROLE` | application role; compose sets it per service (see [Roles](#roles)) | `api`       |
+| `INDEXER_CLEARANCE_ENABLED` | run the clearance job; compose sets `true` in `discovery`     | `false`     |
+| `INDEXER_CLEARANCE_INPUT_FILE` | site list; compose sets the mounted `file:/data/sample-1000.txt` | none |
+
+Create `.env` from the template and set the password:
 
 ```bash
 cp .env.example .env
 ```
 
-| Variable       | Purpose                                         | Default     |
-|----------------|-------------------------------------------------|-------------|
-| `DB_HOST`      | Postgres host (set to `db` inside compose)      | `localhost` |
-| `DB_PORT`      | Postgres port; compose publishes it on 127.0.0.1 | `5432`      |
-| `DB_NAME`      | database name                                   | `indexer`   |
-| `DB_USER`      | database user                                   | `indexer`   |
-| `DB_PASSWORD`  | database password                               | required    |
-| `APP_PORT`     | host port published for the app in compose      | `8080`      |
-| `INDEXER_ROLE` | application role                                | `api`       |
-| `INDEXER_CLEARANCE_ENABLED` | run the clearance job on startup in the `discovery` role | `false` |
-| `INDEXER_CLEARANCE_INPUT_FILE` | site list for the index plan, one domain per line; Spring resource location (`classpath:` or `file:`); required when clearance is enabled | none |
-| `INDEXER_CLEARANCE_LOAD_BATCH_SIZE` | rows per insert when loading the site list | `5000` |
-| `INDEXER_CLEARANCE_USER_AGENT` | `User-Agent` of clearance requests; required in the `discovery` role | required |
-| `INDEXER_CLEARANCE_CONNECT_TIMEOUT` | TCP/TLS connect timeout of clearance requests | `5s` |
-| `INDEXER_CLEARANCE_HEADERS_TIMEOUT` | time from request to response headers | `10s` |
-| `INDEXER_CLEARANCE_BODY_READ_TIMEOUT` | deadline for reading a response body | `10s` |
-| `INDEXER_CLEARANCE_FETCH_BATCH_SIZE` | pending rows fetched per query by the clearance job | `1000` |
-| `INDEXER_CLEARANCE_CONCURRENCY` | sites checked at once | `200` |
-| `INDEXER_CLEARANCE_PROGRESS_LOG_EVERY` | log progress every N processed sites | `1000` |
-| `INDEXER_CLEARANCE_SHUTDOWN_GRACE_PERIOD` | time for sites in flight to finish on shutdown | `20s` |
-| `INDEXER_CLEARANCE_MAX_CONSECUTIVE_DB_ERRORS` | failed saves in a row that stop the job | `10` |
+Compose reads `.env` itself; for a run on the host export it with `set -a && source .env && set +a`.
+
+Clearance settings, under `indexer.clearance`:
+
+| Property | Purpose | Value |
+|----------|---------|-------|
+| `enabled` | run the clearance job on startup in the `discovery` role | `false` |
+| `input-file` | site list, one domain per line; Spring resource location (`classpath:` or `file:`) | none |
+| `load-batch-size` | rows per insert when loading the site list | `5000` |
+| `user-agent` | `User-Agent` of clearance requests: a bot name with a contact URL | `indexer-bot/0.1 (+https://github.com/demansh/indexer)` |
+| `connect-timeout` | TCP/TLS connect timeout | `5s` |
+| `headers-timeout` | time from request to response headers | `10s` |
+| `body-read-timeout` | deadline for reading a response body | `10s` |
+| `fetch-batch-size` | pending rows fetched per query | `1000` |
+| `concurrency` | sites checked at once | `200` |
+| `progress-log-every` | log progress every N processed sites | `1000` |
+| `shutdown-grace-period` | time for sites in flight to finish on shutdown | `20s` |
+| `max-consecutive-db-errors` | failed saves in a row that stop the job | `10` |
 
 ## Run with Docker Compose
 
 ```bash
 ./gradlew bootJar && docker compose up --build
-docker compose ps        # both db and app become healthy
+docker compose ps        # db and api become healthy
 ```
+
+The `api` service runs the `api` role. The `discovery` service runs the `discovery` role from the same image; it
+belongs to the compose profile `discovery` and starts only when the profile is enabled (see
+[Run clearance in compose](#run-clearance-in-compose)).
 
 The jar is built on the host and copied into the image; the app runs as a non-root user. Postgres data lives on the
 named volume `db-data` and survives `docker compose down`; `docker compose down -v` deletes it. The DB port is
-published only on `127.0.0.1`.
+published only on `127.0.0.1`. After a change in `application.yaml`, rebuild the jar and the image with the command
+above.
 
 ## Run locally
 
@@ -120,11 +133,11 @@ the build; after changing a migration, regenerate manually:
 docker compose up -d db
 set -a && source .env && set +a
 ./gradlew bootRun          # applies the migrations; stop it once started
-./gradlew jooqCodegen      # connects to 127.0.0.1:$DB_PORT/$DB_NAME as $DB_USER
+./gradlew jooqCodegen      # connects to 127.0.0.1:5432/indexer as indexer
 git add src/generated
 ```
 
-Codegen reads `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` from the environment (defaults as in the table above).
+Codegen reads the password from `DB_PASSWORD`.
 
 ## Roles
 
@@ -165,13 +178,54 @@ curl 'localhost:8080/admin/index-plan?page=0&size=2'
 
 ## Clearance job
 
-In the `discovery` role with `INDEXER_CLEARANCE_ENABLED=true` the app loads `INDEXER_CLEARANCE_INPUT_FILE` into
+In the `discovery` role with `indexer.clearance.enabled` the app loads `indexer.clearance.input-file` into
 `index_plan` after startup and checks every pending site (`clearance_status is null`) on virtual threads. The
 process keeps running when the job finishes; the totals are in the log. Run a single instance: two would check the
 same rows. The job can be restarted at any time: finished rows are never re-checked, and rows interrupted on
 shutdown or not saved stay pending for the next run.
 
+On the host:
+
 ```bash
-INDEXER_ROLE=discovery INDEXER_CLEARANCE_ENABLED=true INDEXER_CLEARANCE_USER_AGENT='indexer/1.0 (+https://...)' \
-  INDEXER_CLEARANCE_INPUT_FILE=classpath:top-1m.txt java -jar build/libs/indexer.jar
+set -a && source .env && set +a
+INDEXER_ROLE=discovery INDEXER_CLEARANCE_ENABLED=true INDEXER_CLEARANCE_INPUT_FILE=file:data/sample-1000.txt \
+  java -jar build/libs/indexer.jar
 ```
+
+### Run clearance in compose
+
+The clearance job runs in the `discovery` service, next to `api`: the admin API shows its progress while it runs.
+`discovery` belongs to the compose profile `discovery`, so a plain `docker compose up` starts only `db` and `api`.
+`discovery` enables the job and reads `file:/data/sample-1000.txt`: the git-ignored host directory `./data` is
+mounted there read-only. Never scale `discovery` beyond one instance.
+
+Prepare a site list:
+
+```bash
+./scripts/filter-small-sites.sh                                  # docs/small-sites.txt
+./scripts/sample-sites.sh docs/small-sites.txt data/sample-1000.txt  # SAMPLE_SIZE, SAMPLE_SEED: 1000, 17
+```
+
+Clearance never re-checks finished rows and loads the list on top of existing ones. For a run that covers exactly
+the list, empty the table first:
+
+```bash
+docker compose up -d db
+docker compose exec db psql -U indexer -d indexer -c 'truncate index_plan restart identity'
+```
+
+Start it and watch progress:
+
+```bash
+./gradlew bootJar && docker compose --profile discovery up --build -d
+docker compose logs -f discovery
+curl 'localhost:8080/admin/index-plan?page=0&size=50'
+```
+
+The totals are logged when the job finishes; the `discovery` process keeps running. Report on the table:
+
+```bash
+docker compose exec -T db psql -U indexer -d indexer < scripts/clearance-report.sql
+```
+
+Stop it with `docker compose --profile discovery stop discovery`.
