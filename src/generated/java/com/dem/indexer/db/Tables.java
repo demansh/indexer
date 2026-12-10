@@ -5,6 +5,7 @@ package com.dem.indexer.db;
 
 
 import com.dem.indexer.db.tables.IndexPlan;
+import com.dem.indexer.db.tables.SiteRobots;
 import com.dem.indexer.db.tables.SiteSitemap;
 
 
@@ -18,6 +19,11 @@ public class Tables {
      * The table <code>public.index_plan</code>.
      */
     public static final IndexPlan INDEX_PLAN = IndexPlan.INDEX_PLAN;
+
+    /**
+     * The table <code>public.site_robots</code>.
+     */
+    public static final SiteRobots SITE_ROBOTS = SiteRobots.SITE_ROBOTS;
 
     /**
      * The table <code>public.site_sitemap</code>.

@@ -1,7 +1,7 @@
 ---
 id: 22
 title: Create a storage for robots.txt of index plan sites
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-10
 ---

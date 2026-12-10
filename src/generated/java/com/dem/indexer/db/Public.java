@@ -5,6 +5,7 @@ package com.dem.indexer.db;
 
 
 import com.dem.indexer.db.tables.IndexPlan;
+import com.dem.indexer.db.tables.SiteRobots;
 import com.dem.indexer.db.tables.SiteSitemap;
 
 import java.util.Arrays;
@@ -35,6 +36,11 @@ public class Public extends SchemaImpl {
     public final IndexPlan INDEX_PLAN = IndexPlan.INDEX_PLAN;
 
     /**
+     * The table <code>public.site_robots</code>.
+     */
+    public final SiteRobots SITE_ROBOTS = SiteRobots.SITE_ROBOTS;
+
+    /**
      * The table <code>public.site_sitemap</code>.
      */
     public final SiteSitemap SITE_SITEMAP = SiteSitemap.SITE_SITEMAP;
@@ -56,6 +62,7 @@ public class Public extends SchemaImpl {
     public final List<Table<?>> getTables() {
         return Arrays.asList(
             IndexPlan.INDEX_PLAN,
+            SiteRobots.SITE_ROBOTS,
             SiteSitemap.SITE_SITEMAP
         );
     }

@@ -6,6 +6,7 @@ package com.dem.indexer.db.tables;
 
 import com.dem.indexer.db.Keys;
 import com.dem.indexer.db.Public;
+import com.dem.indexer.db.tables.SiteRobots.SiteRobotsPath;
 import com.dem.indexer.db.tables.SiteSitemap.SiteSitemapPath;
 import com.dem.indexer.db.tables.records.IndexPlanRecord;
 
@@ -190,6 +191,19 @@ public class IndexPlan extends TableImpl<IndexPlanRecord> {
     @Override
     public List<UniqueKey<IndexPlanRecord>> getUniqueKeys() {
         return Arrays.asList(Keys.INDEX_PLAN_DOMAIN_KEY);
+    }
+
+    private transient SiteRobotsPath _siteRobots;
+
+    /**
+     * Get the implicit to-many join path to the <code>public.site_robots</code>
+     * table
+     */
+    public SiteRobotsPath siteRobots() {
+        if (_siteRobots == null)
+            _siteRobots = new SiteRobotsPath(this, null, Keys.SITE_ROBOTS__SITE_ROBOTS_INDEX_PLAN_ID_FKEY.getInverseKey());
+
+        return _siteRobots;
     }
 
     private transient SiteSitemapPath _siteSitemap;

@@ -5,8 +5,10 @@ package com.dem.indexer.db;
 
 
 import com.dem.indexer.db.tables.IndexPlan;
+import com.dem.indexer.db.tables.SiteRobots;
 import com.dem.indexer.db.tables.SiteSitemap;
 import com.dem.indexer.db.tables.records.IndexPlanRecord;
+import com.dem.indexer.db.tables.records.SiteRobotsRecord;
 import com.dem.indexer.db.tables.records.SiteSitemapRecord;
 
 import org.jooq.ForeignKey;
@@ -30,6 +32,7 @@ public class Keys {
 
     public static final UniqueKey<IndexPlanRecord> INDEX_PLAN_DOMAIN_KEY = Internal.createUniqueKey(IndexPlan.INDEX_PLAN, DSL.name("index_plan_domain_key"), new TableField[] { IndexPlan.INDEX_PLAN.DOMAIN }, true);
     public static final UniqueKey<IndexPlanRecord> INDEX_PLAN_PKEY = Internal.createUniqueKey(IndexPlan.INDEX_PLAN, DSL.name("index_plan_pkey"), new TableField[] { IndexPlan.INDEX_PLAN.ID }, true);
+    public static final UniqueKey<SiteRobotsRecord> SITE_ROBOTS_PKEY = Internal.createUniqueKey(SiteRobots.SITE_ROBOTS, DSL.name("site_robots_pkey"), new TableField[] { SiteRobots.SITE_ROBOTS.INDEX_PLAN_ID }, true);
     public static final UniqueKey<SiteSitemapRecord> SITE_SITEMAP_INDEX_PLAN_ID_URL_KEY = Internal.createUniqueKey(SiteSitemap.SITE_SITEMAP, DSL.name("site_sitemap_index_plan_id_url_key"), new TableField[] { SiteSitemap.SITE_SITEMAP.INDEX_PLAN_ID, SiteSitemap.SITE_SITEMAP.URL }, true);
     public static final UniqueKey<SiteSitemapRecord> SITE_SITEMAP_PKEY = Internal.createUniqueKey(SiteSitemap.SITE_SITEMAP, DSL.name("site_sitemap_pkey"), new TableField[] { SiteSitemap.SITE_SITEMAP.ID }, true);
 
@@ -37,5 +40,6 @@ public class Keys {
     // FOREIGN KEY definitions
     // -------------------------------------------------------------------------
 
+    public static final ForeignKey<SiteRobotsRecord, IndexPlanRecord> SITE_ROBOTS__SITE_ROBOTS_INDEX_PLAN_ID_FKEY = Internal.createForeignKey(SiteRobots.SITE_ROBOTS, DSL.name("site_robots_index_plan_id_fkey"), new TableField[] { SiteRobots.SITE_ROBOTS.INDEX_PLAN_ID }, Keys.INDEX_PLAN_PKEY, new TableField[] { IndexPlan.INDEX_PLAN.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
     public static final ForeignKey<SiteSitemapRecord, IndexPlanRecord> SITE_SITEMAP__SITE_SITEMAP_INDEX_PLAN_ID_FKEY = Internal.createForeignKey(SiteSitemap.SITE_SITEMAP, DSL.name("site_sitemap_index_plan_id_fkey"), new TableField[] { SiteSitemap.SITE_SITEMAP.INDEX_PLAN_ID }, Keys.INDEX_PLAN_PKEY, new TableField[] { IndexPlan.INDEX_PLAN.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
 }

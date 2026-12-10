@@ -23,7 +23,7 @@ class FlywayMigrationTest {
     private Flyway flyway;
 
     @Test
-    void publicSchemaHasIndexPlanAndSiteSitemapTablesAfterStartup() {
+    void publicSchemaHasIndexPlanAndSiteTablesAfterStartup() {
         // GIVEN an application started against an empty database
         // WHEN the tables of the public schema are listed
         List<String> tableNames = jdbcClient
@@ -31,8 +31,10 @@ class FlywayMigrationTest {
                 .query(String.class)
                 .list();
 
-        // THEN the table created by V1 has been dropped by V2, V3 has created index_plan and V5 site_sitemap
-        assertThat(tableNames).containsExactlyInAnyOrder("flyway_schema_history", "index_plan", "site_sitemap");
+        // THEN the table created by V1 has been dropped by V2, V3 has created index_plan, V5 site_sitemap and V6
+        // site_robots
+        assertThat(tableNames)
+                .containsExactlyInAnyOrder("flyway_schema_history", "index_plan", "site_sitemap", "site_robots");
     }
 
     @Test
@@ -44,8 +46,8 @@ class FlywayMigrationTest {
                 .query(String.class)
                 .list();
 
-        // THEN V1 to V5 are recorded as successfully applied
-        assertThat(appliedVersions).containsExactly("1", "2", "3", "4", "5");
+        // THEN V1 to V6 are recorded as successfully applied
+        assertThat(appliedVersions).containsExactly("1", "2", "3", "4", "5", "6");
     }
 
     @Test
