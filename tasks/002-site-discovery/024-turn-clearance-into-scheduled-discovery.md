@@ -1,7 +1,7 @@
 ---
 id: 24
 title: Turn clearance into scheduled discovery
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-10
 ---

@@ -1,6 +1,6 @@
 package com.dem.indexer.discovery.service.interfaces;
 
-import com.dem.indexer.db.repo.model.ClearanceResult;
+import com.dem.indexer.db.repo.model.DiscoveryResult;
 
 /**
  * Checks one site for the index plan: finds its canonical root URL and a working robots.txt.
@@ -16,5 +16,5 @@ public interface SiteCheckService {
      *     canonical URL
      * @throws InterruptedException if the calling thread is interrupted during a request
      */
-    ClearanceResult check(String domain) throws InterruptedException;
+    DiscoveryResult check(String domain) throws InterruptedException;
 }

@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dem.indexer.db.repo.IndexPlanRepository;
-import com.dem.indexer.db.repo.model.ClearanceResult;
+import com.dem.indexer.db.repo.model.DiscoveryResult;
+import com.dem.indexer.db.repo.model.DiscoverySchedule;
+import com.dem.indexer.db.repo.model.DueCursor;
+import com.dem.indexer.db.repo.model.DueSite;
 import com.dem.indexer.db.repo.model.IndexPlanEntry;
-import com.dem.indexer.db.repo.model.PendingSite;
-import com.dem.indexer.discovery.config.ClearanceProperties;
+import com.dem.indexer.discovery.config.DiscoveryProperties;
 import com.dem.indexer.discovery.model.LoadSummary;
 import com.dem.indexer.discovery.service.interfaces.IndexPlanLoadService;
 import java.io.IOException;
@@ -95,13 +97,13 @@ class DefaultIndexPlanLoadServiceTest {
         // THEN the load fails naming the property
         assertThatThrownBy(service::load)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("indexer.clearance.input-file");
+                .hasMessageContaining("indexer.discovery.input-file");
     }
 
     private IndexPlanLoadService serviceFor(Path inputFile) {
         return new DefaultIndexPlanLoadService(
                 repository,
-                new ClearanceProperties(
+                new DiscoveryProperties(
                         inputFile == null ? null : new FileSystemResource(inputFile),
                         SMALL_BATCH_SIZE,
                         Duration.ofSeconds(5),
@@ -113,7 +115,14 @@ class DefaultIndexPlanLoadServiceTest {
                         200,
                         1000,
                         Duration.ofSeconds(20),
-                        10));
+                        10,
+                        Duration.ofDays(30),
+                        Duration.ofDays(1),
+                        Duration.ofDays(7),
+                        Duration.ofDays(90),
+                        6,
+                        0.1,
+                        Duration.ofMinutes(5)));
     }
 
     private Path writeLines(String... lines) throws IOException {
@@ -132,12 +141,18 @@ class DefaultIndexPlanLoadServiceTest {
         }
 
         @Override
-        public List<PendingSite> fetchPending(long afterId, int limit) {
+        public List<DueSite> fetchDue(OffsetDateTime dueBy, DueCursor after, int limit) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public void saveClearance(long id, ClearanceResult result, OffsetDateTime clearedAt) {
+        public void saveDiscovery(
+                long id, DiscoveryResult result, OffsetDateTime discoveredAt, DiscoverySchedule schedule) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean requestEarlyRecheck(long id, OffsetDateTime now) {
             throw new UnsupportedOperationException();
         }
 

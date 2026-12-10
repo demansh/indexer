@@ -14,7 +14,7 @@ spring:
 
 indexer:
   role: api
-  clearance:
+  discovery:
     enabled: false
     load-batch-size: 5000
     connect-timeout: 5s
@@ -26,6 +26,13 @@ indexer:
     progress-log-every: 1000
     shutdown-grace-period: 20s
     max-consecutive-db-errors: 10
+    recheck-after: 30d
+    transient-retry-after: 1d
+    permanent-retry-after: 7d
+    max-retry-after: 90d
+    max-failures: 6
+    jitter: 0.1
+    idle-poll-interval: 5m
 
 management:
   endpoints:

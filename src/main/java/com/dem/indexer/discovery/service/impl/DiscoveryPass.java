@@ -1,11 +1,14 @@
 package com.dem.indexer.discovery.service.impl;
 
 import com.dem.indexer.db.repo.IndexPlanRepository;
-import com.dem.indexer.db.repo.model.ClearanceResult;
-import com.dem.indexer.db.repo.model.ClearanceStatus;
-import com.dem.indexer.db.repo.model.PendingSite;
-import com.dem.indexer.discovery.config.ClearanceProperties;
-import com.dem.indexer.discovery.model.ClearanceSummary;
+import com.dem.indexer.db.repo.model.DiscoveryResult;
+import com.dem.indexer.db.repo.model.DiscoverySchedule;
+import com.dem.indexer.db.repo.model.DiscoveryStatus;
+import com.dem.indexer.db.repo.model.DueCursor;
+import com.dem.indexer.db.repo.model.DueSite;
+import com.dem.indexer.discovery.config.DiscoveryProperties;
+import com.dem.indexer.discovery.model.DiscoveryPassSummary;
+import com.dem.indexer.discovery.service.interfaces.DiscoverySchedulePolicy;
 import com.dem.indexer.discovery.service.interfaces.SiteCheckService;
 import java.time.Clock;
 import java.time.Duration;
@@ -24,84 +27,91 @@ import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-final class ClearanceRun {
+final class DiscoveryPass {
 
     static final String INTERNAL_ERROR = "internal";
 
-    private static final Logger log = LoggerFactory.getLogger(ClearanceRun.class);
+    private static final Logger log = LoggerFactory.getLogger(DiscoveryPass.class);
     private static final long POLL_MILLIS = 50;
 
     private final IndexPlanRepository repository;
     private final SiteCheckService siteCheckService;
-    private final ClearanceProperties properties;
+    private final DiscoverySchedulePolicy schedulePolicy;
+    private final DiscoveryProperties properties;
     private final Clock clock;
     private final BooleanSupplier stopRequested;
+    private final OffsetDateTime passStart;
     private final Semaphore permits;
     private final AtomicBoolean stopping = new AtomicBoolean();
     private final AtomicInteger consecutiveDbErrors = new AtomicInteger();
     private final AtomicLong processed = new AtomicLong();
     private final AtomicLong succeeded = new AtomicLong();
     private final AtomicLong failed = new AtomicLong();
+    private final AtomicLong retired = new AtomicLong();
     private final AtomicLong leftPending = new AtomicLong();
     private final long startNanos = System.nanoTime();
     private volatile long stopNanos;
 
-    ClearanceRun(
+    DiscoveryPass(
             IndexPlanRepository repository,
             SiteCheckService siteCheckService,
-            ClearanceProperties properties,
+            DiscoverySchedulePolicy schedulePolicy,
+            DiscoveryProperties properties,
             Clock clock,
             BooleanSupplier stopRequested) {
         this.repository = repository;
         this.siteCheckService = siteCheckService;
+        this.schedulePolicy = schedulePolicy;
         this.properties = properties;
         this.clock = clock;
         this.stopRequested = stopRequested;
+        this.passStart = OffsetDateTime.now(clock);
         this.permits = new Semaphore(properties.concurrency());
     }
 
-    ClearanceSummary execute() {
+    DiscoveryPassSummary execute() {
         ExecutorService executor = Executors.newThreadPerTaskExecutor(
-                Thread.ofVirtual().name("clearance-site-", 0).factory());
+                Thread.ofVirtual().name("discovery-site-", 0).factory());
         try {
-            dispatchPendingSites(executor);
+            dispatchDueSites(executor);
             awaitSitesInFlight(executor);
         } catch (InterruptedException e) {
             stop("the job thread was interrupted");
             executor.shutdownNow();
             Thread.currentThread().interrupt();
         }
-        return new ClearanceSummary(
+        return new DiscoveryPassSummary(
                 succeeded.get(),
                 failed.get(),
+                retired.get(),
                 leftPending.get(),
                 !stopping.get(),
                 Duration.ofNanos(System.nanoTime() - startNanos));
     }
 
-    private void dispatchPendingSites(ExecutorService executor) throws InterruptedException {
-        long lastId = 0;
+    private void dispatchDueSites(ExecutorService executor) throws InterruptedException {
+        DueCursor cursor = DueCursor.START;
         while (!shouldStop()) {
-            List<PendingSite> batch = fetchPending(lastId);
+            List<DueSite> batch = fetchDue(cursor);
             if (batch.isEmpty()) {
                 return;
             }
-            for (PendingSite site : batch) {
+            for (DueSite site : batch) {
                 if (!acquirePermit()) {
                     return;
                 }
                 executor.execute(() -> process(site));
-                lastId = site.id();
+                cursor = DueCursor.after(site);
             }
         }
     }
 
-    private List<PendingSite> fetchPending(long afterId) {
+    private List<DueSite> fetchDue(DueCursor after) {
         try {
-            return repository.fetchPending(afterId, properties.fetchBatchSize());
+            return repository.fetchDue(passStart, after, properties.fetchBatchSize());
         } catch (RuntimeException e) {
-            log.error("Failed to fetch pending sites after id {}", afterId, e);
-            stop("fetching pending sites failed");
+            log.error("Failed to fetch due sites after {}", after, e);
+            stop("fetching due sites failed");
             return List.of();
         }
     }
@@ -138,7 +148,7 @@ final class ClearanceRun {
         }
     }
 
-    private void process(PendingSite site) {
+    private void process(DueSite site) {
         try {
             check(site).ifPresentOrElse(result -> save(site, result), leftPending::incrementAndGet);
         } finally {
@@ -147,9 +157,9 @@ final class ClearanceRun {
         }
     }
 
-    private Optional<ClearanceResult> check(PendingSite site) {
+    private Optional<DiscoveryResult> check(DueSite site) {
         try {
-            ClearanceResult result = siteCheckService.check(site.domain());
+            DiscoveryResult result = siteCheckService.check(site.domain());
             return Thread.currentThread().isInterrupted() ? Optional.empty() : Optional.of(result);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -159,24 +169,39 @@ final class ClearanceRun {
                 return Optional.empty();
             }
             log.warn("Unexpected error while checking {}", site.domain(), e);
-            return Optional.of(ClearanceResult.failed(null, null, INTERNAL_ERROR));
+            return Optional.of(DiscoveryResult.failed(null, null, INTERNAL_ERROR));
         }
     }
 
-    private void save(PendingSite site, ClearanceResult result) {
+    private void save(DueSite site, DiscoveryResult result) {
+        DiscoverySchedule schedule;
         try {
-            repository.saveClearance(site.id(), result, OffsetDateTime.now(clock));
+            OffsetDateTime now = OffsetDateTime.now(clock);
+            schedule = schedulePolicy.next(result, site.failures(), now);
+            repository.saveDiscovery(site.id(), result, now, schedule);
         } catch (RuntimeException e) {
             leftPending.incrementAndGet();
             int errors = consecutiveDbErrors.incrementAndGet();
-            log.error("Failed to save clearance of {} ({} consecutive save errors)", site.domain(), errors, e);
+            log.error("Failed to save discovery of {} ({} consecutive save errors)", site.domain(), errors, e);
             if (errors >= properties.maxConsecutiveDbErrors()) {
                 stop(errors + " consecutive save errors");
             }
             return;
         }
         consecutiveDbErrors.set(0);
-        (result.status() == ClearanceStatus.SUCCESS ? succeeded : failed).incrementAndGet();
+        if (result.status() == DiscoveryStatus.SUCCESS) {
+            succeeded.incrementAndGet();
+            return;
+        }
+        failed.incrementAndGet();
+        if (schedule.isRetired()) {
+            retired.incrementAndGet();
+            log.info(
+                    "Retired {} after {} failures in a row, last: {}",
+                    site.domain(),
+                    schedule.failures(),
+                    result.error());
+        }
     }
 
     private boolean shouldStop() {
@@ -189,7 +214,7 @@ final class ClearanceRun {
     private void stop(String reason) {
         if (stopping.compareAndSet(false, true)) {
             stopNanos = System.nanoTime();
-            log.warn("Stopping clearance: {}; no new sites start, {} in flight", reason, sitesInFlight());
+            log.warn("Stopping discovery: {}; no new sites start, {} in flight", reason, sitesInFlight());
         }
     }
 
@@ -205,12 +230,17 @@ final class ClearanceRun {
         if (processedSites % properties.progressLogEvery() != 0) {
             return;
         }
-        double elapsedSeconds = Math.max((System.nanoTime() - startNanos) / 1e9, 1e-3);
         log.info(
-                "Clearance progress: processed {}, success {}, failed {}, {} sites/s",
+                "Discovery progress: processed {}, success {}, failed {}, retired {}, {} sites/s",
                 processedSites,
                 succeeded.get(),
                 failed.get(),
-                String.format(Locale.ROOT, "%.1f", processedSites / elapsedSeconds));
+                retired.get(),
+                ratePerSecond(processedSites, Duration.ofNanos(System.nanoTime() - startNanos)));
+    }
+
+    static String ratePerSecond(long sites, Duration elapsed) {
+        double elapsedSeconds = Math.max(elapsed.toNanos() / 1e9, 1e-3);
+        return String.format(Locale.ROOT, "%.1f", sites / elapsedSeconds);
     }
 }

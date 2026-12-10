@@ -5,13 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dem.indexer.TestcontainersConfiguration;
-import com.dem.indexer.db.repo.model.ClearanceResult;
+import com.dem.indexer.db.repo.model.DiscoveryResult;
+import com.dem.indexer.db.repo.model.DiscoverySchedule;
+import com.dem.indexer.db.repo.model.DueCursor;
+import com.dem.indexer.db.repo.model.DueSite;
 import com.dem.indexer.db.repo.model.IndexPlanEntry;
-import com.dem.indexer.db.repo.model.PendingSite;
 import com.dem.indexer.db.tables.records.IndexPlanRecord;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,8 +25,10 @@ import org.springframework.context.annotation.Import;
 @Import(TestcontainersConfiguration.class)
 class DefaultIndexPlanRepositoryTest {
 
-    private static final OffsetDateTime CLEARED_AT =
-            OffsetDateTime.of(2026, 12, 9, 10, 0, 0, 0, ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
+    private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 12, 9, 10, 0, 0, 0, ZoneOffset.UTC);
+    private static final DiscoveryResult SUCCESS =
+            DiscoveryResult.success("https://www.a.com/", "https://www.a.com/robots.txt");
+    private static final DiscoveryResult FAILURE = DiscoveryResult.failed(null, null, "dns");
 
     @Autowired
     private DSLContext dsl;
@@ -63,97 +66,213 @@ class DefaultIndexPlanRepositoryTest {
     }
 
     @Test
-    void fetchPendingReturnsRowsWithoutStatusInIdOrderAfterGivenId() {
-        // GIVEN four domains, one of them already cleared
+    void fetchDueReturnsNeverAttemptedThenOverdueRowsAndSkipsLaterAndRetiredOnes() {
+        // GIVEN never-attempted, overdue, later and retired rows
+        repository.insertDomains(List.of("new1.com", "overdue-hour.com", "new2.com", "overdue-day.com"));
+        repository.insertDomains(List.of("later.com", "retired.com", "due-now.com"));
+        save("overdue-hour.com", FAILURE, new DiscoverySchedule(NOW.minusHours(1), 1));
+        save("overdue-day.com", FAILURE, new DiscoverySchedule(NOW.minusDays(1), 1));
+        save("later.com", SUCCESS, new DiscoverySchedule(NOW.plusSeconds(1), 0));
+        save("retired.com", FAILURE, DiscoverySchedule.retired(6));
+        save("due-now.com", SUCCESS, new DiscoverySchedule(NOW, 0));
+
+        // WHEN rows due by now are fetched from the start
+        List<DueSite> due = repository.fetchDue(NOW, DueCursor.START, 10);
+
+        // THEN never-attempted rows come first in id order, then overdue rows from the oldest
+        assertThat(due)
+                .extracting(DueSite::domain)
+                .containsExactly("new1.com", "new2.com", "overdue-day.com", "overdue-hour.com", "due-now.com");
+        assertThat(due.getFirst().dueAt()).isEqualTo(DueCursor.NEVER_ATTEMPTED_DUE_AT);
+        assertThat(due.get(2).dueAt()).isEqualTo(NOW.minusDays(1));
+        assertThat(due.get(2).failures()).isEqualTo(1);
+    }
+
+    @Test
+    void fetchDueContinuesAfterCursorWithinLimit() {
+        // GIVEN two never-attempted and two overdue rows
         repository.insertDomains(List.of("a.com", "b.com", "c.com", "d.com"));
-        List<PendingSite> all = repository.fetchPending(0, 10);
-        repository.saveClearance(all.get(2).id(), ClearanceResult.failed(null, null, "dns"), CLEARED_AT);
+        save("c.com", FAILURE, new DiscoverySchedule(NOW.minusDays(2), 1));
+        save("d.com", FAILURE, new DiscoverySchedule(NOW.minusDays(1), 1));
 
-        // WHEN pending rows are fetched after the first id
-        List<PendingSite> pending = repository.fetchPending(all.get(0).id(), 10);
+        // WHEN rows are fetched page by page with a limit of two
+        List<DueSite> first = repository.fetchDue(NOW, DueCursor.START, 2);
+        List<DueSite> second = repository.fetchDue(NOW, DueCursor.after(first.getLast()), 2);
+        List<DueSite> third = repository.fetchDue(NOW, DueCursor.after(second.getLast()), 2);
 
-        // THEN only uncleared rows after that id are returned, in id order
-        assertThat(pending).containsExactly(all.get(1), all.get(3));
+        // THEN the pages cover every due row once, in order, across the never-attempted boundary
+        assertThat(first).extracting(DueSite::domain).containsExactly("a.com", "b.com");
+        assertThat(second).extracting(DueSite::domain).containsExactly("c.com", "d.com");
+        assertThat(third).isEmpty();
     }
 
     @Test
-    void fetchPendingIsLimitedByBatchSize() {
-        // GIVEN three pending domains
-        repository.insertDomains(List.of("a.com", "b.com", "c.com"));
-
-        // WHEN pending rows are fetched with a limit of two
-        List<PendingSite> pending = repository.fetchPending(0, 2);
-
-        // THEN the first two rows by id are returned
-        assertThat(pending).extracting(PendingSite::domain).containsExactly("a.com", "b.com");
-    }
-
-    @Test
-    void fetchPendingRejectsNonPositiveLimit() {
-        // GIVEN a limit of zero
-        // WHEN pending rows are fetched
-        // THEN the call is rejected
-        assertThatThrownBy(() -> repository.fetchPending(0, 0)).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void saveClearanceUpdatesExactlyOneRowWithAllColumns() {
-        // GIVEN two pending domains
+    void rowSavedWithFutureTimeIsNotFetchedAgainWithinSamePass() {
+        // GIVEN a pass that started at NOW and has fetched one row
         repository.insertDomains(List.of("a.com", "b.com"));
-        List<PendingSite> pending = repository.fetchPending(0, 10);
-        ClearanceResult result = ClearanceResult.success("https://www.a.com/", "https://www.a.com/robots.txt");
+        List<DueSite> first = repository.fetchDue(NOW, DueCursor.START, 1);
+
+        // WHEN the row is saved with a next time after the pass start and the pass fetches again from the start
+        save("a.com", SUCCESS, new DiscoverySchedule(NOW.plusDays(30), 0));
+        List<DueSite> again = repository.fetchDue(NOW, DueCursor.START, 10);
+
+        // THEN only the other row is due
+        assertThat(first).extracting(DueSite::domain).containsExactly("a.com");
+        assertThat(again).extracting(DueSite::domain).containsExactly("b.com");
+    }
+
+    @Test
+    void fetchDueRejectsNonPositiveLimit() {
+        // GIVEN a limit of zero
+        // WHEN due rows are fetched
+        // THEN the call is rejected
+        assertThatThrownBy(() -> repository.fetchDue(NOW, DueCursor.START, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void saveDiscoveryUpdatesExactlyOneRowWithAllColumns() {
+        // GIVEN two never-attempted domains
+        repository.insertDomains(List.of("a.com", "b.com"));
 
         // WHEN the result of the first one is saved
-        repository.saveClearance(pending.get(0).id(), result, CLEARED_AT);
+        save("a.com", SUCCESS, new DiscoverySchedule(NOW.plusDays(30), 0));
 
-        // THEN the first row has all clearance columns set and the second row is untouched
-        IndexPlanRecord cleared = fetchRecord(pending.get(0).id());
-        assertThat(cleared.getCanonicalUrl()).isEqualTo("https://www.a.com/");
-        assertThat(cleared.getRobotsTxtUrl()).isEqualTo("https://www.a.com/robots.txt");
-        assertThat(cleared.getClearanceStatus()).isEqualTo("success");
-        assertThat(cleared.getClearanceError()).isNull();
-        assertThat(cleared.getLastClearanceAt()).isEqualTo(CLEARED_AT);
+        // THEN the first row has all discovery columns set and the second row is untouched
+        IndexPlanRecord saved = fetchRecord("a.com");
+        assertThat(saved.getCanonicalUrl()).isEqualTo("https://www.a.com/");
+        assertThat(saved.getRobotsTxtUrl()).isEqualTo("https://www.a.com/robots.txt");
+        assertThat(saved.getDiscoveryStatus()).isEqualTo("success");
+        assertThat(saved.getDiscoveryError()).isNull();
+        assertThat(saved.getLastDiscoveryAt()).isEqualTo(NOW);
+        assertThat(saved.getNextDiscoveryAt()).isEqualTo(NOW.plusDays(30));
+        assertThat(saved.getDiscoveryFailures()).isZero();
 
-        IndexPlanRecord untouched = fetchRecord(pending.get(1).id());
-        assertThat(untouched.getClearanceStatus()).isNull();
-        assertThat(untouched.getLastClearanceAt()).isNull();
+        IndexPlanRecord untouched = fetchRecord("b.com");
+        assertThat(untouched.getDiscoveryStatus()).isNull();
+        assertThat(untouched.getLastDiscoveryAt()).isNull();
+        assertThat(untouched.getNextDiscoveryAt()).isNull();
     }
 
     @Test
-    void saveClearanceStoresFailureReason() {
-        // GIVEN a pending domain
+    void saveDiscoveryStoresFailureReasonAndCounter() {
+        // GIVEN a never-attempted domain
         repository.insertDomains(List.of("a.com"));
-        long id = repository.fetchPending(0, 1).getFirst().id();
 
         // WHEN a failed result is saved
-        repository.saveClearance(id, ClearanceResult.failed("https://a.com/", null, "robots_404"), CLEARED_AT);
+        save("a.com", DiscoveryResult.failed("https://a.com/", null, "robots_404"), new DiscoverySchedule(NOW, 2));
 
-        // THEN the status and reason are stored
-        IndexPlanRecord cleared = fetchRecord(id);
-        assertThat(cleared.getClearanceStatus()).isEqualTo("failed");
-        assertThat(cleared.getClearanceError()).isEqualTo("robots_404");
-        assertThat(cleared.getCanonicalUrl()).isEqualTo("https://a.com/");
-        assertThat(cleared.getRobotsTxtUrl()).isNull();
+        // THEN the status, reason and counter are stored
+        IndexPlanRecord saved = fetchRecord("a.com");
+        assertThat(saved.getDiscoveryStatus()).isEqualTo("failed");
+        assertThat(saved.getDiscoveryError()).isEqualTo("robots_404");
+        assertThat(saved.getCanonicalUrl()).isEqualTo("https://a.com/");
+        assertThat(saved.getRobotsTxtUrl()).isNull();
+        assertThat(saved.getDiscoveryFailures()).isEqualTo(2);
     }
 
     @Test
-    void saveClearanceForUnknownIdFails() {
+    void failedRecheckKeepsUrlsOfSuccessfulSite() {
+        // GIVEN a site that has passed discovery
+        repository.insertDomains(List.of("a.com"));
+        save("a.com", SUCCESS, new DiscoverySchedule(NOW, 0));
+
+        // WHEN a re-check fails with other URLs
+        save(
+                "a.com",
+                DiscoveryResult.failed("https://moved.a.com/", null, "robots_http_503"),
+                new DiscoverySchedule(NOW.plusDays(1), 1));
+
+        // THEN the site is failed but keeps its URLs
+        IndexPlanRecord saved = fetchRecord("a.com");
+        assertThat(saved.getDiscoveryStatus()).isEqualTo("failed");
+        assertThat(saved.getDiscoveryError()).isEqualTo("robots_http_503");
+        assertThat(saved.getCanonicalUrl()).isEqualTo("https://www.a.com/");
+        assertThat(saved.getRobotsTxtUrl()).isEqualTo("https://www.a.com/robots.txt");
+    }
+
+    @Test
+    void successfulRecheckReplacesUrls() {
+        // GIVEN a site that has passed discovery
+        repository.insertDomains(List.of("a.com"));
+        save("a.com", SUCCESS, new DiscoverySchedule(NOW, 0));
+
+        // WHEN a re-check succeeds with other URLs
+        save(
+                "a.com",
+                DiscoveryResult.success("https://a.com/", "https://a.com/robots.txt"),
+                new DiscoverySchedule(NOW.plusDays(30), 0));
+
+        // THEN the new URLs are stored
+        assertThat(fetchRecord("a.com").getCanonicalUrl()).isEqualTo("https://a.com/");
+        assertThat(fetchRecord("a.com").getRobotsTxtUrl()).isEqualTo("https://a.com/robots.txt");
+    }
+
+    @Test
+    void saveDiscoveryForUnknownIdFails() {
         // GIVEN an empty plan
         // WHEN a result is saved for an id that does not exist
         // THEN the call fails instead of silently updating nothing
-        assertThatThrownBy(() ->
-                        repository.saveClearance(Long.MAX_VALUE, ClearanceResult.failed(null, null, "dns"), CLEARED_AT))
+        assertThatThrownBy(() -> repository.saveDiscovery(Long.MAX_VALUE, FAILURE, NOW, new DiscoverySchedule(NOW, 1)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(String.valueOf(Long.MAX_VALUE));
+    }
+
+    @Test
+    void earlyRecheckMakesScheduledRowDueAtOnce() {
+        // GIVEN a site due in a month
+        repository.insertDomains(List.of("a.com"));
+        save("a.com", SUCCESS, new DiscoverySchedule(NOW.plusDays(30), 0));
+
+        // WHEN an early re-check is requested
+        boolean requested = repository.requestEarlyRecheck(idOf("a.com"), NOW.plusMinutes(1));
+
+        // THEN the row is due at the request time
+        assertThat(requested).isTrue();
+        assertThat(fetchRecord("a.com").getNextDiscoveryAt()).isEqualTo(NOW.plusMinutes(1));
+        assertThat(repository.fetchDue(NOW.plusMinutes(1), DueCursor.START, 10))
+                .extracting(DueSite::domain)
+                .containsExactly("a.com");
+    }
+
+    @Test
+    void earlyRecheckDoesNotPostponeOverdueRow() {
+        // GIVEN a site overdue by a day
+        repository.insertDomains(List.of("a.com"));
+        save("a.com", FAILURE, new DiscoverySchedule(NOW.minusDays(1), 1));
+
+        // WHEN an early re-check is requested
+        repository.requestEarlyRecheck(idOf("a.com"), NOW);
+
+        // THEN its due time stays as it was
+        assertThat(fetchRecord("a.com").getNextDiscoveryAt()).isEqualTo(NOW.minusDays(1));
+    }
+
+    @Test
+    void earlyRecheckDoesNotReviveRetiredOrTouchNeverAttemptedRow() {
+        // GIVEN a retired site and a site never checked
+        repository.insertDomains(List.of("retired.com", "new.com"));
+        save("retired.com", FAILURE, DiscoverySchedule.retired(6));
+
+        // WHEN early re-checks are requested for both
+        boolean retiredRequested = repository.requestEarlyRecheck(idOf("retired.com"), NOW);
+        boolean newRequested = repository.requestEarlyRecheck(idOf("new.com"), NOW);
+
+        // THEN nothing changes: the retired row stays without a next time, the new one stays due
+        assertThat(retiredRequested).isFalse();
+        assertThat(newRequested).isFalse();
+        assertThat(fetchRecord("retired.com").getNextDiscoveryAt()).isNull();
+        assertThat(fetchRecord("new.com").getNextDiscoveryAt()).isNull();
+        assertThat(repository.fetchDue(NOW, DueCursor.START, 10))
+                .extracting(DueSite::domain)
+                .containsExactly("new.com");
     }
 
     @Test
     void fetchPageReturnsAllColumnsInIdOrderWithOffset() {
         // GIVEN three domains, the second one cleared
         repository.insertDomains(List.of("a.com", "b.com", "c.com"));
-        List<PendingSite> all = repository.fetchPending(0, 10);
-        repository.saveClearance(
-                all.get(1).id(), ClearanceResult.failed("https://b.com/", null, "robots_404"), CLEARED_AT);
+        save("b.com", DiscoveryResult.failed("https://b.com/", null, "robots_404"), new DiscoverySchedule(NOW, 3));
 
         // WHEN a page of two rows is fetched after skipping the first row
         List<IndexPlanEntry> page = repository.fetchPage(1, 2);
@@ -161,14 +280,16 @@ class DefaultIndexPlanRepositoryTest {
         // THEN the second and third rows are returned with every column
         assertThat(page).extracting(IndexPlanEntry::domain).containsExactly("b.com", "c.com");
         IndexPlanEntry cleared = page.getFirst();
-        assertThat(cleared.id()).isEqualTo(all.get(1).id());
+        assertThat(cleared.id()).isEqualTo(idOf("b.com"));
         assertThat(cleared.canonicalUrl()).isEqualTo("https://b.com/");
         assertThat(cleared.robotsTxtUrl()).isNull();
-        assertThat(cleared.clearanceStatus()).isEqualTo("failed");
-        assertThat(cleared.clearanceError()).isEqualTo("robots_404");
-        assertThat(cleared.lastClearanceAt()).isEqualTo(CLEARED_AT);
+        assertThat(cleared.discoveryStatus()).isEqualTo("failed");
+        assertThat(cleared.discoveryError()).isEqualTo("robots_404");
+        assertThat(cleared.lastDiscoveryAt()).isEqualTo(NOW);
+        assertThat(cleared.nextDiscoveryAt()).isEqualTo(NOW);
+        assertThat(cleared.discoveryFailures()).isEqualTo(3);
         assertThat(cleared.createdAt()).isNotNull();
-        assertThat(page.get(1).clearanceStatus()).isNull();
+        assertThat(page.get(1).discoveryStatus()).isNull();
     }
 
     @Test
@@ -184,15 +305,22 @@ class DefaultIndexPlanRepositoryTest {
     void countAllCountsEveryRow() {
         // GIVEN two domains, one of them cleared
         repository.insertDomains(List.of("a.com", "b.com"));
-        long id = repository.fetchPending(0, 1).getFirst().id();
-        repository.saveClearance(id, ClearanceResult.failed(null, null, "dns"), CLEARED_AT);
+        save("a.com", FAILURE, new DiscoverySchedule(NOW, 1));
 
         // WHEN the rows are counted
         // THEN pending and cleared rows are both counted
         assertThat(repository.countAll()).isEqualTo(2);
     }
 
-    private IndexPlanRecord fetchRecord(long id) {
-        return dsl.fetchSingle(INDEX_PLAN, INDEX_PLAN.ID.eq(id));
+    private void save(String domain, DiscoveryResult result, DiscoverySchedule schedule) {
+        repository.saveDiscovery(idOf(domain), result, NOW, schedule);
+    }
+
+    private long idOf(String domain) {
+        return fetchRecord(domain).getId();
+    }
+
+    private IndexPlanRecord fetchRecord(String domain) {
+        return dsl.fetchSingle(INDEX_PLAN, INDEX_PLAN.DOMAIN.eq(domain));
     }
 }

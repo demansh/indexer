@@ -77,44 +77,44 @@ public class IndexPlanRecord extends UpdatableRecordImpl<IndexPlanRecord> {
     }
 
     /**
-     * Setter for <code>public.index_plan.last_clearance_at</code>.
+     * Setter for <code>public.index_plan.last_discovery_at</code>.
      */
-    public void setLastClearanceAt(OffsetDateTime value) {
+    public void setLastDiscoveryAt(OffsetDateTime value) {
         set(4, value);
     }
 
     /**
-     * Getter for <code>public.index_plan.last_clearance_at</code>.
+     * Getter for <code>public.index_plan.last_discovery_at</code>.
      */
-    public OffsetDateTime getLastClearanceAt() {
+    public OffsetDateTime getLastDiscoveryAt() {
         return (OffsetDateTime) get(4);
     }
 
     /**
-     * Setter for <code>public.index_plan.clearance_status</code>.
+     * Setter for <code>public.index_plan.discovery_status</code>.
      */
-    public void setClearanceStatus(String value) {
+    public void setDiscoveryStatus(String value) {
         set(5, value);
     }
 
     /**
-     * Getter for <code>public.index_plan.clearance_status</code>.
+     * Getter for <code>public.index_plan.discovery_status</code>.
      */
-    public String getClearanceStatus() {
+    public String getDiscoveryStatus() {
         return (String) get(5);
     }
 
     /**
-     * Setter for <code>public.index_plan.clearance_error</code>.
+     * Setter for <code>public.index_plan.discovery_error</code>.
      */
-    public void setClearanceError(String value) {
+    public void setDiscoveryError(String value) {
         set(6, value);
     }
 
     /**
-     * Getter for <code>public.index_plan.clearance_error</code>.
+     * Getter for <code>public.index_plan.discovery_error</code>.
      */
-    public String getClearanceError() {
+    public String getDiscoveryError() {
         return (String) get(6);
     }
 
@@ -130,6 +130,34 @@ public class IndexPlanRecord extends UpdatableRecordImpl<IndexPlanRecord> {
      */
     public OffsetDateTime getCreatedAt() {
         return (OffsetDateTime) get(7);
+    }
+
+    /**
+     * Setter for <code>public.index_plan.next_discovery_at</code>.
+     */
+    public void setNextDiscoveryAt(OffsetDateTime value) {
+        set(8, value);
+    }
+
+    /**
+     * Getter for <code>public.index_plan.next_discovery_at</code>.
+     */
+    public OffsetDateTime getNextDiscoveryAt() {
+        return (OffsetDateTime) get(8);
+    }
+
+    /**
+     * Setter for <code>public.index_plan.discovery_failures</code>.
+     */
+    public void setDiscoveryFailures(Integer value) {
+        set(9, value);
+    }
+
+    /**
+     * Getter for <code>public.index_plan.discovery_failures</code>.
+     */
+    public Integer getDiscoveryFailures() {
+        return (Integer) get(9);
     }
 
     // -------------------------------------------------------------------------
@@ -155,17 +183,19 @@ public class IndexPlanRecord extends UpdatableRecordImpl<IndexPlanRecord> {
     /**
      * Create a detached, initialised IndexPlanRecord
      */
-    public IndexPlanRecord(Long id, String domain, String canonicalUrl, String robotsTxtUrl, OffsetDateTime lastClearanceAt, String clearanceStatus, String clearanceError, OffsetDateTime createdAt) {
+    public IndexPlanRecord(Long id, String domain, String canonicalUrl, String robotsTxtUrl, OffsetDateTime lastDiscoveryAt, String discoveryStatus, String discoveryError, OffsetDateTime createdAt, OffsetDateTime nextDiscoveryAt, Integer discoveryFailures) {
         super(IndexPlan.INDEX_PLAN);
 
         setId(id);
         setDomain(domain);
         setCanonicalUrl(canonicalUrl);
         setRobotsTxtUrl(robotsTxtUrl);
-        setLastClearanceAt(lastClearanceAt);
-        setClearanceStatus(clearanceStatus);
-        setClearanceError(clearanceError);
+        setLastDiscoveryAt(lastDiscoveryAt);
+        setDiscoveryStatus(discoveryStatus);
+        setDiscoveryError(discoveryError);
         setCreatedAt(createdAt);
+        setNextDiscoveryAt(nextDiscoveryAt);
+        setDiscoveryFailures(discoveryFailures);
         resetTouchedOnNotNull();
     }
 }

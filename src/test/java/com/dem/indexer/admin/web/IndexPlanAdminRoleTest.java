@@ -20,7 +20,7 @@ class IndexPlanAdminRoleTest {
         SpringApplication application =
                 new SpringApplication(IndexerApplication.class, TestcontainersConfiguration.class);
         try (ConfigurableApplicationContext context = application.run(
-                "--indexer.role=" + role, "--indexer.clearance.user-agent=indexer-test", "--server.port=0")) {
+                "--indexer.role=" + role, "--indexer.discovery.user-agent=indexer-test", "--server.port=0")) {
             int port = ((WebServerApplicationContext) context).getWebServer().getPort();
 
             // WHEN the admin endpoint is requested

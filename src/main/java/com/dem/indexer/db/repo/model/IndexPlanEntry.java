@@ -7,7 +7,9 @@ public record IndexPlanEntry(
         String domain,
         String canonicalUrl,
         String robotsTxtUrl,
-        String clearanceStatus,
-        String clearanceError,
-        OffsetDateTime lastClearanceAt,
+        String discoveryStatus,
+        String discoveryError,
+        OffsetDateTime lastDiscoveryAt,
+        OffsetDateTime nextDiscoveryAt,
+        int discoveryFailures,
         OffsetDateTime createdAt) {}

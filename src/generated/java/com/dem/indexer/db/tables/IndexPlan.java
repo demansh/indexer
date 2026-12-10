@@ -4,7 +4,6 @@
 package com.dem.indexer.db.tables;
 
 
-import com.dem.indexer.db.Indexes;
 import com.dem.indexer.db.Keys;
 import com.dem.indexer.db.Public;
 import com.dem.indexer.db.tables.records.IndexPlanRecord;
@@ -18,7 +17,6 @@ import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.Identity;
-import org.jooq.Index;
 import org.jooq.Name;
 import org.jooq.PlainSQL;
 import org.jooq.QueryPart;
@@ -78,24 +76,34 @@ public class IndexPlan extends TableImpl<IndexPlanRecord> {
     public final TableField<IndexPlanRecord, String> ROBOTS_TXT_URL = createField(DSL.name("robots_txt_url"), SQLDataType.CLOB, this, "");
 
     /**
-     * The column <code>public.index_plan.last_clearance_at</code>.
+     * The column <code>public.index_plan.last_discovery_at</code>.
      */
-    public final TableField<IndexPlanRecord, OffsetDateTime> LAST_CLEARANCE_AT = createField(DSL.name("last_clearance_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+    public final TableField<IndexPlanRecord, OffsetDateTime> LAST_DISCOVERY_AT = createField(DSL.name("last_discovery_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
 
     /**
-     * The column <code>public.index_plan.clearance_status</code>.
+     * The column <code>public.index_plan.discovery_status</code>.
      */
-    public final TableField<IndexPlanRecord, String> CLEARANCE_STATUS = createField(DSL.name("clearance_status"), SQLDataType.CLOB, this, "");
+    public final TableField<IndexPlanRecord, String> DISCOVERY_STATUS = createField(DSL.name("discovery_status"), SQLDataType.CLOB, this, "");
 
     /**
-     * The column <code>public.index_plan.clearance_error</code>.
+     * The column <code>public.index_plan.discovery_error</code>.
      */
-    public final TableField<IndexPlanRecord, String> CLEARANCE_ERROR = createField(DSL.name("clearance_error"), SQLDataType.CLOB, this, "");
+    public final TableField<IndexPlanRecord, String> DISCOVERY_ERROR = createField(DSL.name("discovery_error"), SQLDataType.CLOB, this, "");
 
     /**
      * The column <code>public.index_plan.created_at</code>.
      */
     public final TableField<IndexPlanRecord, OffsetDateTime> CREATED_AT = createField(DSL.name("created_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
+
+    /**
+     * The column <code>public.index_plan.next_discovery_at</code>.
+     */
+    public final TableField<IndexPlanRecord, OffsetDateTime> NEXT_DISCOVERY_AT = createField(DSL.name("next_discovery_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
+    /**
+     * The column <code>public.index_plan.discovery_failures</code>.
+     */
+    public final TableField<IndexPlanRecord, Integer> DISCOVERY_FAILURES = createField(DSL.name("discovery_failures"), SQLDataType.INTEGER.nullable(false).defaultValue(DSL.field(DSL.raw("0"), SQLDataType.INTEGER)), this, "");
 
     private IndexPlan(Name alias, Table<IndexPlanRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
@@ -132,11 +140,6 @@ public class IndexPlan extends TableImpl<IndexPlanRecord> {
     }
 
     @Override
-    public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.INDEX_PLAN_PENDING_IDX);
-    }
-
-    @Override
     public Identity<IndexPlanRecord, Long> getIdentity() {
         return (Identity<IndexPlanRecord, Long>) super.getIdentity();
     }
@@ -154,8 +157,10 @@ public class IndexPlan extends TableImpl<IndexPlanRecord> {
     @Override
     public List<Check<IndexPlanRecord>> getChecks() {
         return Arrays.asList(
-            Internal.createCheck(this, DSL.name("index_plan_clearance_attempt_check"), "(((clearance_status IS NULL) = (last_clearance_at IS NULL)))", true),
-            Internal.createCheck(this, DSL.name("index_plan_clearance_status_check"), "((clearance_status = ANY (ARRAY['success'::text, 'failed'::text])))", true)
+            Internal.createCheck(this, DSL.name("index_plan_discovery_attempt_check"), "(((discovery_status IS NULL) = (last_discovery_at IS NULL)))", true),
+            Internal.createCheck(this, DSL.name("index_plan_discovery_failures_check"), "((discovery_failures >= 0))", true),
+            Internal.createCheck(this, DSL.name("index_plan_discovery_schedule_check"), "(((discovery_status IS NOT NULL) OR ((next_discovery_at IS NULL) AND (discovery_failures = 0))))", true),
+            Internal.createCheck(this, DSL.name("index_plan_discovery_status_check"), "((discovery_status = ANY (ARRAY['success'::text, 'failed'::text])))", true)
         );
     }
 

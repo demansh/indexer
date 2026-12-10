@@ -1,7 +1,7 @@
 package com.dem.indexer.discovery.service.impl;
 
-import com.dem.indexer.db.repo.model.ClearanceResult;
-import com.dem.indexer.discovery.config.ClearanceProperties;
+import com.dem.indexer.db.repo.model.DiscoveryResult;
+import com.dem.indexer.discovery.config.DiscoveryProperties;
 import com.dem.indexer.discovery.service.interfaces.CandidateUrlStrategy;
 import com.dem.indexer.discovery.service.interfaces.SiteCheckService;
 import com.dem.indexer.role.ConditionalOnDiscoveryRole;
@@ -27,26 +27,26 @@ public class DefaultSiteCheckService implements SiteCheckService {
     private final RedirectingFetcher fetcher;
 
     public DefaultSiteCheckService(
-            HttpClient clearanceHttpClient, CandidateUrlStrategy candidateUrlStrategy, ClearanceProperties properties) {
+            HttpClient discoveryHttpClient, CandidateUrlStrategy candidateUrlStrategy, DiscoveryProperties properties) {
         if (properties.userAgent() == null || properties.userAgent().isBlank()) {
-            throw new IllegalStateException("indexer.clearance.user-agent is not set");
+            throw new IllegalStateException("indexer.discovery.user-agent is not set");
         }
         this.candidateUrlStrategy = candidateUrlStrategy;
-        this.fetcher = new RedirectingFetcher(clearanceHttpClient, properties);
+        this.fetcher = new RedirectingFetcher(discoveryHttpClient, properties);
     }
 
     @Override
-    public ClearanceResult check(String domain) throws InterruptedException {
+    public DiscoveryResult check(String domain) throws InterruptedException {
         String canonicalUrl;
         try {
             canonicalUrl = findCanonicalUrl(domain);
         } catch (FetchException e) {
-            return ClearanceResult.failed(null, null, e.failure().reason());
+            return DiscoveryResult.failed(null, null, e.failure().reason());
         }
         try {
-            return ClearanceResult.success(canonicalUrl, fetchRobotsTxtUrl(canonicalUrl));
+            return DiscoveryResult.success(canonicalUrl, fetchRobotsTxtUrl(canonicalUrl));
         } catch (FetchException e) {
-            return ClearanceResult.failed(
+            return DiscoveryResult.failed(
                     canonicalUrl, null, e.failure().withPrefix(ROBOTS_PREFIX).reason());
         }
     }

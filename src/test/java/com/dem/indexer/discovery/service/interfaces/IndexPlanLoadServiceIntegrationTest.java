@@ -21,8 +21,8 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(
         properties = {
             "indexer.role=discovery",
-            "indexer.clearance.load-batch-size=2",
-            "indexer.clearance.user-agent=indexer-test"
+            "indexer.discovery.load-batch-size=2",
+            "indexer.discovery.user-agent=indexer-test"
         })
 @Import(TestcontainersConfiguration.class)
 class IndexPlanLoadServiceIntegrationTest {
@@ -37,7 +37,7 @@ class IndexPlanLoadServiceIntegrationTest {
 
     @DynamicPropertySource
     static void inputFile(DynamicPropertyRegistry registry) {
-        registry.add("indexer.clearance.input-file", () -> INPUT_FILE.toUri().toString());
+        registry.add("indexer.discovery.input-file", () -> INPUT_FILE.toUri().toString());
     }
 
     @BeforeEach

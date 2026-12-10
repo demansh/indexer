@@ -3,7 +3,7 @@ package com.dem.indexer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.dem.indexer.discovery.config.ClearanceProperties;
+import com.dem.indexer.discovery.config.DiscoveryProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,15 +20,15 @@ class IndexerApplicationTest {
     private int port;
 
     @Autowired
-    private ClearanceProperties clearanceProperties;
+    private DiscoveryProperties discoveryProperties;
 
     @Test
-    void clearanceIsDisabledAndHasNoDefaultInputFile() {
+    void discoveryIsDisabledAndHasNoDefaultInputFile() {
         // GIVEN the default configuration
-        // WHEN the clearance properties are bound
+        // WHEN the discovery properties are bound
         // THEN the job is disabled and no input file is set
-        assertThat(clearanceProperties.enabled()).isFalse();
-        assertThat(clearanceProperties.inputFile()).isNull();
+        assertThat(discoveryProperties.enabled()).isFalse();
+        assertThat(discoveryProperties.inputFile()).isNull();
     }
 
     @Test

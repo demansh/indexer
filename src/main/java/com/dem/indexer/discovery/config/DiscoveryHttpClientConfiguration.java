@@ -8,10 +8,10 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnDiscoveryRole
-public class ClearanceHttpClientConfiguration {
+public class DiscoveryHttpClientConfiguration {
 
     @Bean(destroyMethod = "shutdownNow")
-    HttpClient clearanceHttpClient(ClearanceProperties properties) {
+    HttpClient discoveryHttpClient(DiscoveryProperties properties) {
         return HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .followRedirects(HttpClient.Redirect.NEVER)

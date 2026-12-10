@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dem.indexer.TestcontainersConfiguration;
 import com.dem.indexer.db.repo.IndexPlanRepository;
-import com.dem.indexer.db.repo.model.ClearanceResult;
-import com.dem.indexer.db.repo.model.PendingSite;
+import com.dem.indexer.db.repo.model.DiscoveryResult;
+import com.dem.indexer.db.repo.model.DiscoverySchedule;
+import com.dem.indexer.db.repo.model.DueCursor;
+import com.dem.indexer.db.repo.model.DueSite;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -28,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 @Import(TestcontainersConfiguration.class)
 class IndexPlanAdminControllerIntegrationTest {
 
-    private static final OffsetDateTime CLEARED_AT = OffsetDateTime.of(2026, 12, 9, 10, 0, 0, 0, ZoneOffset.UTC);
+    private static final OffsetDateTime DISCOVERED_AT = OffsetDateTime.of(2026, 12, 9, 10, 0, 0, 0, ZoneOffset.UTC);
 
     @Value("${local.server.port}")
     private int port;
@@ -42,19 +44,23 @@ class IndexPlanAdminControllerIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    private List<PendingSite> sites;
+    private List<DueSite> sites;
 
     @BeforeEach
     void fillIndexPlan() {
         dsl.deleteFrom(INDEX_PLAN).execute();
         repository.insertDomains(List.of("a.com", "b.com", "c.com", "d.com", "e.com"));
-        sites = repository.fetchPending(0, 10);
-        repository.saveClearance(
+        sites = repository.fetchDue(DISCOVERED_AT, DueCursor.START, 10);
+        repository.saveDiscovery(
                 sites.get(0).id(),
-                ClearanceResult.success("https://www.a.com/", "https://www.a.com/robots.txt"),
-                CLEARED_AT);
-        repository.saveClearance(
-                sites.get(2).id(), ClearanceResult.failed("https://c.com/", null, "robots_404"), CLEARED_AT);
+                DiscoveryResult.success("https://www.a.com/", "https://www.a.com/robots.txt"),
+                DISCOVERED_AT,
+                new DiscoverySchedule(DISCOVERED_AT.plusDays(30), 0));
+        repository.saveDiscovery(
+                sites.get(2).id(),
+                DiscoveryResult.failed("https://c.com/", null, "robots_404"),
+                DISCOVERED_AT,
+                new DiscoverySchedule(DISCOVERED_AT.plusDays(7), 1));
     }
 
     @Test
@@ -74,16 +80,24 @@ class IndexPlanAdminControllerIntegrationTest {
         assertThat(success.get("domain").asString()).isEqualTo("a.com");
         assertThat(success.get("canonicalUrl").asString()).isEqualTo("https://www.a.com/");
         assertThat(success.get("robotsTxtUrl").asString()).isEqualTo("https://www.a.com/robots.txt");
-        assertThat(success.get("clearanceStatus").asString()).isEqualTo("success");
-        assertThat(success.get("clearanceError").isNull()).isTrue();
-        assertThat(OffsetDateTime.parse(success.get("lastClearanceAt").asString()))
-                .isEqualTo(CLEARED_AT);
+        assertThat(success.get("discoveryStatus").asString()).isEqualTo("success");
+        assertThat(success.get("discoveryError").isNull()).isTrue();
+        assertThat(OffsetDateTime.parse(success.get("lastDiscoveryAt").asString()))
+                .isEqualTo(DISCOVERED_AT);
+        assertThat(OffsetDateTime.parse(success.get("nextDiscoveryAt").asString()))
+                .isEqualTo(DISCOVERED_AT.plusDays(30));
+        assertThat(success.get("discoveryFailures").asInt()).isZero();
         assertThat(OffsetDateTime.parse(success.get("createdAt").asString())).isNotNull();
 
         JsonNode pending = items.get(1);
         assertThat(pending.get("domain").asString()).isEqualTo("b.com");
-        for (String field :
-                List.of("canonicalUrl", "robotsTxtUrl", "clearanceStatus", "clearanceError", "lastClearanceAt")) {
+        for (String field : List.of(
+                "canonicalUrl",
+                "robotsTxtUrl",
+                "discoveryStatus",
+                "discoveryError",
+                "lastDiscoveryAt",
+                "nextDiscoveryAt")) {
             assertThat(pending.has(field)).as(field).isTrue();
             assertThat(pending.get(field).isNull()).as(field).isTrue();
         }
@@ -101,9 +115,10 @@ class IndexPlanAdminControllerIntegrationTest {
         JsonNode items = body.get("items");
         assertThat(items).hasSize(2);
         assertThat(items.get(0).get("domain").asString()).isEqualTo("c.com");
-        assertThat(items.get(0).get("clearanceStatus").asString()).isEqualTo("failed");
-        assertThat(items.get(0).get("clearanceError").asString()).isEqualTo("robots_404");
+        assertThat(items.get(0).get("discoveryStatus").asString()).isEqualTo("failed");
+        assertThat(items.get(0).get("discoveryError").asString()).isEqualTo("robots_404");
         assertThat(items.get(0).get("robotsTxtUrl").isNull()).isTrue();
+        assertThat(items.get(0).get("discoveryFailures").asInt()).isEqualTo(1);
         assertThat(items.get(1).get("domain").asString()).isEqualTo("d.com");
     }
 

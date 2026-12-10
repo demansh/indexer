@@ -1,7 +1,7 @@
 package com.dem.indexer.discovery.service.impl;
 
 import com.dem.indexer.db.repo.IndexPlanRepository;
-import com.dem.indexer.discovery.config.ClearanceProperties;
+import com.dem.indexer.discovery.config.DiscoveryProperties;
 import com.dem.indexer.discovery.model.LoadSummary;
 import com.dem.indexer.discovery.service.interfaces.IndexPlanLoadService;
 import com.dem.indexer.role.ConditionalOnDiscoveryRole;
@@ -26,9 +26,9 @@ public class DefaultIndexPlanLoadService implements IndexPlanLoadService {
     private static final Logger log = LoggerFactory.getLogger(DefaultIndexPlanLoadService.class);
 
     private final IndexPlanRepository repository;
-    private final ClearanceProperties properties;
+    private final DiscoveryProperties properties;
 
-    public DefaultIndexPlanLoadService(IndexPlanRepository repository, ClearanceProperties properties) {
+    public DefaultIndexPlanLoadService(IndexPlanRepository repository, DiscoveryProperties properties) {
         this.repository = repository;
         this.properties = properties;
     }
@@ -36,7 +36,7 @@ public class DefaultIndexPlanLoadService implements IndexPlanLoadService {
     @Override
     public LoadSummary load() {
         Resource inputFile = Optional.ofNullable(properties.inputFile())
-                .orElseThrow(() -> new IllegalStateException("indexer.clearance.input-file is not set"));
+                .orElseThrow(() -> new IllegalStateException("indexer.discovery.input-file is not set"));
         log.info("Loading index plan from {}", inputFile.getDescription());
         LoadSummary summary = loadFrom(inputFile);
         log.info(

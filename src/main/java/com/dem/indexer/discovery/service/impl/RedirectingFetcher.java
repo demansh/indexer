@@ -1,6 +1,6 @@
 package com.dem.indexer.discovery.service.impl;
 
-import com.dem.indexer.discovery.config.ClearanceProperties;
+import com.dem.indexer.discovery.config.DiscoveryProperties;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -31,7 +31,7 @@ final class RedirectingFetcher {
     private final Duration bodyReadTimeout;
     private final String userAgent;
 
-    RedirectingFetcher(HttpClient httpClient, ClearanceProperties properties) {
+    RedirectingFetcher(HttpClient httpClient, DiscoveryProperties properties) {
         this.httpClient = httpClient;
         this.headersTimeout = properties.headersTimeout();
         this.bodyReadTimeout = properties.bodyReadTimeout();

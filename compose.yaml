@@ -40,8 +40,8 @@ services:
     profiles: [discovery]
     environment:
       INDEXER_ROLE: discovery
-      INDEXER_CLEARANCE_ENABLED: "true"
-      INDEXER_CLEARANCE_INPUT_FILE: file:/data/sample-1000.txt
+      INDEXER_DISCOVERY_ENABLED: "true"
+      INDEXER_DISCOVERY_INPUT_FILE: file:/data/sample-1000.txt
       DB_HOST: db
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
     volumes:

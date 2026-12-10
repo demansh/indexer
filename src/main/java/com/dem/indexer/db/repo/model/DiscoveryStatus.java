@@ -1,12 +1,12 @@
 package com.dem.indexer.db.repo.model;
 
-public enum ClearanceStatus {
+public enum DiscoveryStatus {
     SUCCESS("success"),
     FAILED("failed");
 
     private final String dbValue;
 
-    ClearanceStatus(String dbValue) {
+    DiscoveryStatus(String dbValue) {
         this.dbValue = dbValue;
     }
 

@@ -2,14 +2,16 @@ package com.dem.indexer.discovery.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.dem.indexer.discovery.config.ClearanceProperties;
-import com.dem.indexer.discovery.model.ClearanceSummary;
-import com.dem.indexer.discovery.service.interfaces.ClearanceJobService;
+import com.dem.indexer.discovery.config.DiscoveryProperties;
+import com.dem.indexer.discovery.model.DiscoveryPassSummary;
+import com.dem.indexer.discovery.service.interfaces.DiscoveryJobService;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -20,21 +22,21 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ByteArrayResource;
 
-class ClearanceJobRunnerTest {
+class DiscoveryJobRunnerTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(JobServiceConfiguration.class, ClearanceJobRunner.class)
-            .withPropertyValues("indexer.clearance.input-file=classpath:top-1m.txt");
+            .withUserConfiguration(JobServiceConfiguration.class, DiscoveryJobRunner.class)
+            .withPropertyValues("indexer.discovery.input-file=classpath:top-1m.txt");
 
     @Test
     void existsInDiscoveryRoleWhenEnabled() {
-        // GIVEN the discovery role with clearance enabled
+        // GIVEN the discovery role with discovery enabled
         // WHEN the context starts
         contextRunner
-                .withPropertyValues("indexer.role=discovery", "indexer.clearance.enabled=true")
+                .withPropertyValues("indexer.role=discovery", "indexer.discovery.enabled=true")
                 .run(context -> {
                     // THEN the runner is created
-                    assertThat(context).hasSingleBean(ClearanceJobRunner.class);
+                    assertThat(context).hasSingleBean(DiscoveryJobRunner.class);
                 });
     }
 
@@ -46,7 +48,7 @@ class ClearanceJobRunnerTest {
         // GIVEN a role and an enabled flag that do not both allow the job
         String[] properties = Stream.of(
                         role == null ? null : "indexer.role=" + role,
-                        enabled == null ? null : "indexer.clearance.enabled=" + enabled)
+                        enabled == null ? null : "indexer.discovery.enabled=" + enabled)
                 .filter(Objects::nonNull)
                 .toArray(String[]::new);
 
@@ -54,23 +56,23 @@ class ClearanceJobRunnerTest {
         contextRunner.withPropertyValues(properties).run(context -> {
             // THEN no runner is created
             assertThat(context).hasNotFailed();
-            assertThat(context).doesNotHaveBean(ClearanceJobRunner.class);
+            assertThat(context).doesNotHaveBean(DiscoveryJobRunner.class);
         });
     }
 
     @Test
     void failsToStartWithoutInputFile() {
-        // GIVEN the discovery role with clearance enabled and no input file
+        // GIVEN the discovery role with discovery enabled and no input file
         // WHEN the context starts
         new ApplicationContextRunner()
-                .withUserConfiguration(JobServiceConfiguration.class, ClearanceJobRunner.class)
-                .withPropertyValues("indexer.role=discovery", "indexer.clearance.enabled=true")
+                .withUserConfiguration(JobServiceConfiguration.class, DiscoveryJobRunner.class)
+                .withPropertyValues("indexer.role=discovery", "indexer.discovery.enabled=true")
                 .run(context -> {
                     // THEN startup fails naming the missing property
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure())
                             .rootCause()
-                            .hasMessageContaining("indexer.clearance.input-file is not set");
+                            .hasMessageContaining("indexer.discovery.input-file is not set");
                 });
     }
 
@@ -79,15 +81,14 @@ class ClearanceJobRunnerTest {
         // GIVEN a started job that runs until stop is requested
         CountDownLatch jobStarted = new CountDownLatch(1);
         AtomicBoolean jobFinished = new AtomicBoolean();
-        ClearanceJobService jobService = stopRequested -> {
+        DiscoveryJobService jobService = jobService(stopRequested -> {
             jobStarted.countDown();
             while (!stopRequested.getAsBoolean()) {
                 Thread.onSpinWait();
             }
             jobFinished.set(true);
-            return new ClearanceSummary(0, 0, 0, false, Duration.ZERO);
-        };
-        ClearanceJobRunner runner = new ClearanceJobRunner(jobService, properties());
+        });
+        DiscoveryJobRunner runner = new DiscoveryJobRunner(jobService, properties());
         runner.start();
         runner.startJob();
         assertThat(jobStarted.await(5, TimeUnit.SECONDS)).isTrue();
@@ -100,9 +101,9 @@ class ClearanceJobRunnerTest {
         assertThat(runner.isRunning()).isFalse();
     }
 
-    private static ClearanceProperties properties() {
+    private static DiscoveryProperties properties() {
         Duration timeout = Duration.ofSeconds(1);
-        return new ClearanceProperties(
+        return new DiscoveryProperties(
                 new ByteArrayResource(new byte[0]),
                 1,
                 timeout,
@@ -114,16 +115,37 @@ class ClearanceJobRunnerTest {
                 1,
                 1,
                 Duration.ofMillis(100),
-                1);
+                1,
+                Duration.ofDays(30),
+                Duration.ofDays(1),
+                Duration.ofDays(7),
+                Duration.ofDays(90),
+                6,
+                0.1,
+                Duration.ofMinutes(5));
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties(ClearanceProperties.class)
+    @EnableConfigurationProperties(DiscoveryProperties.class)
     static class JobServiceConfiguration {
 
         @Bean
-        ClearanceJobService clearanceJobService() {
-            return stopRequested -> new ClearanceSummary(0, 0, 0, true, Duration.ZERO);
+        DiscoveryJobService discoveryJobService() {
+            return jobService(stopRequested -> {});
         }
+    }
+
+    private static DiscoveryJobService jobService(Consumer<BooleanSupplier> job) {
+        return new DiscoveryJobService() {
+            @Override
+            public void run(BooleanSupplier stopRequested) {
+                job.accept(stopRequested);
+            }
+
+            @Override
+            public DiscoveryPassSummary runPass(BooleanSupplier stopRequested) {
+                throw new UnsupportedOperationException();
+            }
+        };
     }
 }

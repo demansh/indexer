@@ -3,7 +3,7 @@ package com.dem.indexer.discovery.service.interfaces;
 import com.dem.indexer.discovery.model.LoadSummary;
 
 /**
- * Loads the site list from {@code indexer.clearance.input-file} into the index plan.
+ * Loads the site list from {@code indexer.discovery.input-file} into the index plan.
  */
 public interface IndexPlanLoadService {
 

@@ -44,8 +44,8 @@ class FlywayMigrationTest {
                 .query(String.class)
                 .list();
 
-        // THEN V1, V2 and V3 are recorded as successfully applied
-        assertThat(appliedVersions).containsExactly("1", "2", "3");
+        // THEN V1 to V4 are recorded as successfully applied
+        assertThat(appliedVersions).containsExactly("1", "2", "3", "4");
     }
 
     @Test

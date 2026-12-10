@@ -1,11 +1,14 @@
 package com.dem.indexer.discovery.service.impl;
 
 import com.dem.indexer.db.repo.IndexPlanRepository;
-import com.dem.indexer.db.repo.model.ClearanceResult;
+import com.dem.indexer.db.repo.model.DiscoveryResult;
+import com.dem.indexer.db.repo.model.DiscoverySchedule;
+import com.dem.indexer.db.repo.model.DueCursor;
+import com.dem.indexer.db.repo.model.DueSite;
 import com.dem.indexer.db.repo.model.IndexPlanEntry;
-import com.dem.indexer.db.repo.model.PendingSite;
 import java.time.OffsetDateTime;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentSkipListMap;
@@ -15,7 +18,24 @@ import java.util.function.LongPredicate;
 
 final class InMemoryIndexPlanRepository implements IndexPlanRepository {
 
-    record Row(String domain, ClearanceResult result, OffsetDateTime clearedAt) {}
+    record Row(
+            String domain,
+            DiscoveryResult result,
+            OffsetDateTime discoveredAt,
+            OffsetDateTime nextDiscoveryAt,
+            int failures) {
+
+        boolean isScheduled() {
+            return result == null || nextDiscoveryAt != null;
+        }
+
+        OffsetDateTime dueAt() {
+            return nextDiscoveryAt == null ? DueCursor.NEVER_ATTEMPTED_DUE_AT : nextDiscoveryAt;
+        }
+    }
+
+    private static final Comparator<DueSite> DUE_ORDER =
+            Comparator.comparing(DueSite::dueAt).thenComparingLong(DueSite::id);
 
     private final Map<Long, Row> rows = new ConcurrentSkipListMap<>();
     private final AtomicLong nextId = new AtomicLong(1);
@@ -28,7 +48,7 @@ final class InMemoryIndexPlanRepository implements IndexPlanRepository {
         int inserted = 0;
         for (String domain : domains) {
             if (rows.values().stream().noneMatch(row -> row.domain().equals(domain))) {
-                rows.put(nextId.getAndIncrement(), new Row(domain, null, null));
+                rows.put(nextId.getAndIncrement(), new Row(domain, null, null, null, 0));
                 inserted++;
             }
         }
@@ -36,24 +56,40 @@ final class InMemoryIndexPlanRepository implements IndexPlanRepository {
     }
 
     @Override
-    public List<PendingSite> fetchPending(long afterId, int limit) {
+    public List<DueSite> fetchDue(OffsetDateTime dueBy, DueCursor after, int limit) {
         if (failingFetch) {
             throw new IllegalStateException("fetch failed");
         }
+        DueSite cursor = new DueSite(after.id(), "cursor", after.dueAt(), 0);
         return rows.entrySet().stream()
-                .filter(entry -> entry.getKey() > afterId && entry.getValue().result() == null)
+                .filter(entry -> entry.getValue().isScheduled())
+                .map(entry -> new DueSite(
+                        entry.getKey(),
+                        entry.getValue().domain(),
+                        entry.getValue().dueAt(),
+                        entry.getValue().failures()))
+                .filter(site -> !site.dueAt().isAfter(dueBy) && DUE_ORDER.compare(site, cursor) > 0)
+                .sorted(DUE_ORDER)
                 .limit(limit)
-                .map(entry -> new PendingSite(entry.getKey(), entry.getValue().domain()))
                 .toList();
     }
 
     @Override
-    public void saveClearance(long id, ClearanceResult result, OffsetDateTime clearedAt) {
+    public void saveDiscovery(
+            long id, DiscoveryResult result, OffsetDateTime discoveredAt, DiscoverySchedule schedule) {
         saveAttempts.incrementAndGet();
         if (failingSave.test(id)) {
             throw new IllegalStateException("save failed for " + id);
         }
-        rows.computeIfPresent(id, (key, row) -> new Row(row.domain(), result, clearedAt));
+        rows.computeIfPresent(
+                id,
+                (key, row) ->
+                        new Row(row.domain(), result, discoveredAt, schedule.nextDiscoveryAt(), schedule.failures()));
+    }
+
+    @Override
+    public boolean requestEarlyRecheck(long id, OffsetDateTime now) {
+        throw new UnsupportedOperationException();
     }
 
     @Override
@@ -71,6 +107,12 @@ final class InMemoryIndexPlanRepository implements IndexPlanRepository {
             insertDomains(List.of("site" + i + ".test"));
         }
         return this;
+    }
+
+    void schedule(String domain, DiscoveryResult result, OffsetDateTime nextDiscoveryAt, int failures) {
+        long id = idOf(domain);
+        rows.computeIfPresent(
+                id, (key, row) -> new Row(row.domain(), result, nextDiscoveryAt, nextDiscoveryAt, failures));
     }
 
     void failSavesWhere(LongPredicate predicate) {

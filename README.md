@@ -46,8 +46,8 @@ on port `5432`, user `indexer`. Only these values come from the environment:
 | `DB_PASSWORD`  | database password; kept in the git-ignored `.env`                   | required    |
 | `DB_HOST`      | Postgres host; compose sets it to `db`                              | `localhost` |
 | `INDEXER_ROLE` | application role; compose sets it per service (see [Roles](#roles)) | `api`       |
-| `INDEXER_CLEARANCE_ENABLED` | run the clearance job; compose sets `true` in `discovery`     | `false`     |
-| `INDEXER_CLEARANCE_INPUT_FILE` | site list; compose sets the mounted `file:/data/sample-1000.txt` | none |
+| `INDEXER_DISCOVERY_ENABLED` | run the discovery job; compose sets `true` in `discovery`     | `false`     |
+| `INDEXER_DISCOVERY_INPUT_FILE` | site list; compose sets the mounted `file:/data/sample-1000.txt` | none |
 
 Create `.env` from the template and set the password:
 
@@ -57,14 +57,14 @@ cp .env.example .env
 
 Compose reads `.env` itself; for a run on the host export it with `set -a && source .env && set +a`.
 
-Clearance settings, under `indexer.clearance`:
+Discovery settings, under `indexer.discovery`:
 
 | Property | Purpose | Value |
 |----------|---------|-------|
-| `enabled` | run the clearance job on startup in the `discovery` role | `false` |
+| `enabled` | run the discovery job on startup in the `discovery` role | `false` |
 | `input-file` | site list, one domain per line; Spring resource location (`classpath:` or `file:`) | none |
 | `load-batch-size` | rows per insert when loading the site list | `5000` |
-| `user-agent` | `User-Agent` of clearance requests: a bot name with a contact URL | `indexer-bot/0.1 (+https://github.com/demansh/indexer)` |
+| `user-agent` | `User-Agent` of discovery requests: a bot name with a contact URL | `indexer-bot/0.1 (+https://github.com/demansh/indexer)` |
 | `connect-timeout` | TCP/TLS connect timeout | `5s` |
 | `headers-timeout` | time from request to response headers | `10s` |
 | `body-read-timeout` | deadline for reading a response body | `10s` |
@@ -73,6 +73,13 @@ Clearance settings, under `indexer.clearance`:
 | `progress-log-every` | log progress every N processed sites | `1000` |
 | `shutdown-grace-period` | time for sites in flight to finish on shutdown | `20s` |
 | `max-consecutive-db-errors` | failed saves in a row that stop the job | `10` |
+| `recheck-after` | time until a successful site is discovered again | `30d` |
+| `transient-retry-after` | retry delay after a transient failure | `1d` |
+| `permanent-retry-after` | first retry delay after a permanent failure; doubles with every failure in a row | `7d` |
+| `max-retry-after` | upper bound of the permanent retry delay | `90d` |
+| `max-failures` | failures in a row that retire a site | `6` |
+| `jitter` | random share added to or taken from every delay | `0.1` |
+| `idle-poll-interval` | wait before the next pass when a pass finds no due site | `5m` |
 
 ## Run with Docker Compose
 
@@ -83,7 +90,7 @@ docker compose ps        # db and api become healthy
 
 The `api` service runs the `api` role. The `discovery` service runs the `discovery` role from the same image; it
 belongs to the compose profile `discovery` and starts only when the profile is enabled (see
-[Run clearance in compose](#run-clearance-in-compose)).
+[Run discovery in compose](#run-discovery-in-compose)).
 
 The jar is built on the host and copied into the image; the app runs as a non-root user. Postgres data lives on the
 named volume `db-data` and survives `docker compose down`; `docker compose down -v` deletes it. The DB port is
@@ -159,7 +166,7 @@ An unknown role fails startup with `Failed to bind properties under 'indexer.rol
 ## Admin API
 
 Served only in the `api` role, without authentication: keep the port internal. It reads the shared DB, so a separate
-`api` instance can watch the clearance job running in the `discovery` role.
+`api` instance can watch the discovery job running in the `discovery` role.
 
 `GET /admin/index-plan?page=<n>&size=<n>` returns the rows of `index_plan` ordered by `id` as JSON: `page` is
 zero-based (default `0`), `size` defaults to `50`, max `500`. `next` is the URL of the next page with the same
@@ -170,31 +177,45 @@ the real totals.
 curl 'localhost:8080/admin/index-plan?page=0&size=2'
 # {"page":0,"size":2,"totalItems":5,"totalPages":3,
 #  "next":"http://localhost:8080/admin/index-plan?page=1&size=2","items":[{"id":1,"domain":"a.com",
-#   "canonicalUrl":"https://www.a.com/","robotsTxtUrl":"https://www.a.com/robots.txt","clearanceStatus":"success",
-#   "clearanceError":null,"lastClearanceAt":"2026-12-09T10:00:00Z","createdAt":"2026-12-09T09:00:00Z"},...]}
+#   "canonicalUrl":"https://www.a.com/","robotsTxtUrl":"https://www.a.com/robots.txt","discoveryStatus":"success",
+#   "discoveryError":null,"lastDiscoveryAt":"2026-12-09T10:00:00Z","nextDiscoveryAt":"2027-01-08T10:00:00Z",
+#   "discoveryFailures":0,"createdAt":"2026-12-09T09:00:00Z"},...]}
 ```
 
-`clearanceStatus` is `success`, `failed` or `null` for a pending site.
+`discoveryStatus` is `success`, `failed` or `null` for a site never checked. `nextDiscoveryAt` is `null` for a site
+never checked (due at once) and for a retired one; `discoveryFailures` counts failures in a row.
 
-## Clearance job
+## Discovery job
 
-In the `discovery` role with `indexer.clearance.enabled` the app loads `indexer.clearance.input-file` into
-`index_plan` after startup and checks every pending site (`clearance_status is null`) on virtual threads. The
-process keeps running when the job finishes; the totals are in the log. Run a single instance: two would check the
-same rows. The job can be restarted at any time: finished rows are never re-checked, and rows interrupted on
-shutdown or not saved stay pending for the next run.
+In the `discovery` role with `indexer.discovery.enabled` the app loads `indexer.discovery.input-file` into
+`index_plan` once after startup, then runs passes over the due sites on virtual threads and keeps running. A site is
+due when it has never been checked or its `next_discovery_at` has passed; a pass takes the sites due at its start,
+those never checked first, then the most overdue. When a pass finds nothing, the job waits `idle-poll-interval`.
+After downtime the first passes catch up with every overdue site. Run a single instance: two would check the same
+rows. Rows interrupted on shutdown or not saved stay due for the next pass.
+
+Every result sets the next discovery time, with a random jitter of `jitter`:
+
+- `success`: after `recheck-after`; the failure counter is reset.
+- transient failure (`timeout`, `connect`, `http_429`, `http_5xx`, the same with the `robots_` prefix, `internal`):
+  after `transient-retry-after`.
+- any other failure: after `permanent-retry-after × 2^(failures − 1)`, at most `max-retry-after`.
+- after `max-failures` failures in a row the site is retired: it stays `failed` with no next time.
+
+A failed re-check of a `success` site keeps its `canonical_url` and `robots_txt_url`. An early re-check
+(`IndexPlanRepository.requestEarlyRecheck`) makes a scheduled site due at once; it does not revive a retired one.
 
 On the host:
 
 ```bash
 set -a && source .env && set +a
-INDEXER_ROLE=discovery INDEXER_CLEARANCE_ENABLED=true INDEXER_CLEARANCE_INPUT_FILE=file:data/sample-1000.txt \
+INDEXER_ROLE=discovery INDEXER_DISCOVERY_ENABLED=true INDEXER_DISCOVERY_INPUT_FILE=file:data/sample-1000.txt \
   java -jar build/libs/indexer.jar
 ```
 
-### Run clearance in compose
+### Run discovery in compose
 
-The clearance job runs in the `discovery` service, next to `api`: the admin API shows its progress while it runs.
+The discovery job runs in the `discovery` service, next to `api`: the admin API shows its progress while it runs.
 `discovery` belongs to the compose profile `discovery`, so a plain `docker compose up` starts only `db` and `api`.
 `discovery` enables the job and reads `file:/data/sample-1000.txt`: the git-ignored host directory `./data` is
 mounted there read-only. Never scale `discovery` beyond one instance.
@@ -206,7 +227,7 @@ Prepare a site list:
 ./scripts/sample-sites.sh docs/small-sites.txt data/sample-1000.txt  # SAMPLE_SIZE, SAMPLE_SEED: 1000, 17
 ```
 
-Clearance never re-checks finished rows and loads the list on top of existing ones. For a run that covers exactly
+Discovery loads the list on top of existing rows and re-checks them on schedule. For a run that covers exactly
 the list, empty the table first:
 
 ```bash
@@ -222,10 +243,10 @@ docker compose logs -f discovery
 curl 'localhost:8080/admin/index-plan?page=0&size=50'
 ```
 
-The totals are logged when the job finishes; the `discovery` process keeps running. Report on the table:
+The totals of every pass are logged; the job keeps waiting for due sites. Report on the table:
 
 ```bash
-docker compose exec -T db psql -U indexer -d indexer < scripts/clearance-report.sql
+docker compose exec -T db psql -U indexer -d indexer < scripts/discovery-report.sql
 ```
 
 Stop it with `docker compose --profile discovery stop discovery`.

@@ -1,7 +1,7 @@
 package com.dem.indexer.discovery.service.impl;
 
-import com.dem.indexer.discovery.config.ClearanceProperties;
-import com.dem.indexer.discovery.service.interfaces.ClearanceJobService;
+import com.dem.indexer.discovery.config.DiscoveryProperties;
+import com.dem.indexer.discovery.service.interfaces.DiscoveryJobService;
 import com.dem.indexer.role.ConditionalOnDiscoveryRole;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -15,22 +15,22 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnDiscoveryRole
-@ConditionalOnBooleanProperty("indexer.clearance.enabled")
-public class ClearanceJobRunner implements SmartLifecycle {
+@ConditionalOnBooleanProperty("indexer.discovery.enabled")
+public class DiscoveryJobRunner implements SmartLifecycle {
 
-    private static final Logger log = LoggerFactory.getLogger(ClearanceJobRunner.class);
+    private static final Logger log = LoggerFactory.getLogger(DiscoveryJobRunner.class);
     private static final Duration JOIN_MARGIN = Duration.ofSeconds(10);
 
-    private final ClearanceJobService jobService;
+    private final DiscoveryJobService jobService;
     private final Duration joinTimeout;
     private final AtomicBoolean stopRequested = new AtomicBoolean();
     private volatile boolean running;
     private Thread jobThread;
 
-    public ClearanceJobRunner(ClearanceJobService jobService, ClearanceProperties properties) {
+    public DiscoveryJobRunner(DiscoveryJobService jobService, DiscoveryProperties properties) {
         if (properties.inputFile() == null) {
             throw new IllegalStateException(
-                    "indexer.clearance.input-file is not set; it is required when indexer.clearance.enabled=true");
+                    "indexer.discovery.input-file is not set; it is required when indexer.discovery.enabled=true");
         }
         this.jobService = jobService;
         this.joinTimeout = properties.shutdownGracePeriod().multipliedBy(2).plus(JOIN_MARGIN);
@@ -41,7 +41,7 @@ public class ClearanceJobRunner implements SmartLifecycle {
         if (jobThread != null || stopRequested.get()) {
             return;
         }
-        jobThread = Thread.ofPlatform().name("clearance-job").start(this::runJob);
+        jobThread = Thread.ofPlatform().name("discovery-job").start(this::runJob);
     }
 
     @Override
@@ -58,7 +58,7 @@ public class ClearanceJobRunner implements SmartLifecycle {
         }
         try {
             if (thread != null && !thread.join(joinTimeout)) {
-                log.warn("Clearance job did not stop within {}", joinTimeout);
+                log.warn("Discovery job did not stop within {}", joinTimeout);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -76,7 +76,7 @@ public class ClearanceJobRunner implements SmartLifecycle {
         try {
             jobService.run(stopRequested::get);
         } catch (RuntimeException e) {
-            log.error("Clearance job failed", e);
+            log.error("Discovery job failed", e);
         }
     }
 }
