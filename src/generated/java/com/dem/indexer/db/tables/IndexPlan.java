@@ -6,6 +6,7 @@ package com.dem.indexer.db.tables;
 
 import com.dem.indexer.db.Keys;
 import com.dem.indexer.db.Public;
+import com.dem.indexer.db.tables.SiteSitemap.SiteSitemapPath;
 import com.dem.indexer.db.tables.records.IndexPlanRecord;
 
 import java.time.OffsetDateTime;
@@ -16,10 +17,14 @@ import java.util.List;
 import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
+import org.jooq.ForeignKey;
 import org.jooq.Identity;
+import org.jooq.InverseForeignKey;
 import org.jooq.Name;
+import org.jooq.Path;
 import org.jooq.PlainSQL;
 import org.jooq.QueryPart;
+import org.jooq.Record;
 import org.jooq.SQL;
 import org.jooq.Schema;
 import org.jooq.Stringly;
@@ -134,6 +139,39 @@ public class IndexPlan extends TableImpl<IndexPlanRecord> {
         this(DSL.name("index_plan"), null);
     }
 
+    public <O extends Record> IndexPlan(Table<O> path, ForeignKey<O, IndexPlanRecord> childPath, InverseForeignKey<O, IndexPlanRecord> parentPath) {
+        super(path, childPath, parentPath, INDEX_PLAN);
+    }
+
+    /**
+     * A subtype implementing {@link Path} for simplified path-based joins.
+     */
+    public static class IndexPlanPath extends IndexPlan implements Path<IndexPlanRecord> {
+
+        private static final long serialVersionUID = 1L;
+        public <O extends Record> IndexPlanPath(Table<O> path, ForeignKey<O, IndexPlanRecord> childPath, InverseForeignKey<O, IndexPlanRecord> parentPath) {
+            super(path, childPath, parentPath);
+        }
+        private IndexPlanPath(Name alias, Table<IndexPlanRecord> aliased) {
+            super(alias, aliased);
+        }
+
+        @Override
+        public IndexPlanPath as(String alias) {
+            return new IndexPlanPath(DSL.name(alias), this);
+        }
+
+        @Override
+        public IndexPlanPath as(Name alias) {
+            return new IndexPlanPath(alias, this);
+        }
+
+        @Override
+        public IndexPlanPath as(Table<?> alias) {
+            return new IndexPlanPath(alias.getQualifiedName(), this);
+        }
+    }
+
     @Override
     public Schema getSchema() {
         return aliased() ? null : Public.PUBLIC;
@@ -152,6 +190,19 @@ public class IndexPlan extends TableImpl<IndexPlanRecord> {
     @Override
     public List<UniqueKey<IndexPlanRecord>> getUniqueKeys() {
         return Arrays.asList(Keys.INDEX_PLAN_DOMAIN_KEY);
+    }
+
+    private transient SiteSitemapPath _siteSitemap;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.site_sitemap</code> table
+     */
+    public SiteSitemapPath siteSitemap() {
+        if (_siteSitemap == null)
+            _siteSitemap = new SiteSitemapPath(this, null, Keys.SITE_SITEMAP__SITE_SITEMAP_INDEX_PLAN_ID_FKEY.getInverseKey());
+
+        return _siteSitemap;
     }
 
     @Override

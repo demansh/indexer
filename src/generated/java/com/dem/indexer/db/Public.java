@@ -5,6 +5,7 @@ package com.dem.indexer.db;
 
 
 import com.dem.indexer.db.tables.IndexPlan;
+import com.dem.indexer.db.tables.SiteSitemap;
 
 import java.util.Arrays;
 import java.util.List;
@@ -34,6 +35,11 @@ public class Public extends SchemaImpl {
     public final IndexPlan INDEX_PLAN = IndexPlan.INDEX_PLAN;
 
     /**
+     * The table <code>public.site_sitemap</code>.
+     */
+    public final SiteSitemap SITE_SITEMAP = SiteSitemap.SITE_SITEMAP;
+
+    /**
      * No further instances allowed
      */
     private Public() {
@@ -49,7 +55,8 @@ public class Public extends SchemaImpl {
     @Override
     public final List<Table<?>> getTables() {
         return Arrays.asList(
-            IndexPlan.INDEX_PLAN
+            IndexPlan.INDEX_PLAN,
+            SiteSitemap.SITE_SITEMAP
         );
     }
 }
