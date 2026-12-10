@@ -42,7 +42,7 @@ public record RobotsFetchResult(
                 url, null, Objects.requireNonNull(fetchError, "fetchError"), null, false, null, null);
     }
 
-    static boolean isSuccess(int httpStatus) {
+    public static boolean isSuccess(int httpStatus) {
         return httpStatus >= 200 && httpStatus <= 299;
     }
 }

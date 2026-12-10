@@ -25,7 +25,8 @@ public record DiscoveryProperties(
         @DefaultValue("90d") Duration maxRetryAfter,
         @DefaultValue("6") int maxFailures,
         @DefaultValue("0.1") double jitter,
-        @DefaultValue("5m") Duration idlePollInterval) {
+        @DefaultValue("5m") Duration idlePollInterval,
+        @DefaultValue("50") int maxRobotsSitemaps) {
 
     public DiscoveryProperties {
         requirePositive("indexer.discovery.load-batch-size", loadBatchSize);
@@ -43,6 +44,7 @@ public record DiscoveryProperties(
         requirePositive("indexer.discovery.max-retry-after", maxRetryAfter);
         requirePositive("indexer.discovery.max-failures", maxFailures);
         requirePositive("indexer.discovery.idle-poll-interval", idlePollInterval);
+        requirePositive("indexer.discovery.max-robots-sitemaps", maxRobotsSitemaps);
         if (maxRetryAfter.compareTo(permanentRetryAfter) < 0) {
             throw new IllegalArgumentException(
                     "indexer.discovery.max-retry-after must not be less than indexer.discovery.permanent-retry-after: "

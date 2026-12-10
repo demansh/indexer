@@ -153,7 +153,8 @@ class DiscoveryPropertiesTest {
                 "concurrency=0",
                 "progress-log-every=0",
                 "shutdown-grace-period=0s",
-                "max-consecutive-db-errors=0"
+                "max-consecutive-db-errors=0",
+                "max-robots-sitemaps=0"
             })
     void rejectsNonPositiveJobSetting(String property) {
         // GIVEN a job setting of zero
@@ -247,6 +248,24 @@ class DiscoveryPropertiesTest {
                     assertThat(context.getStartupFailure())
                             .rootCause()
                             .hasMessageContaining("indexer.discovery.max-retry-after");
+                });
+    }
+
+    @Test
+    void defaultsAndBindsMaxRobotsSitemaps() {
+        // GIVEN no discovery properties, then a cap of 3
+        // WHEN the context starts
+        contextRunner.run(context -> {
+            // THEN the cap defaults to 50
+            assertThat(context.getBean(DiscoveryProperties.class).maxRobotsSitemaps())
+                    .isEqualTo(50);
+        });
+        contextRunner
+                .withPropertyValues("indexer.discovery.max-robots-sitemaps=3")
+                .run(context -> {
+                    // THEN a configured cap is bound
+                    assertThat(context.getBean(DiscoveryProperties.class).maxRobotsSitemaps())
+                            .isEqualTo(3);
                 });
     }
 

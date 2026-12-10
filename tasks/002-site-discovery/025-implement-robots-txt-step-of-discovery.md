@@ -1,7 +1,7 @@
 ---
 id: 25
 title: Implement robots.txt step of discovery
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-10
 ---
@@ -23,6 +23,12 @@ Depends on #19 (read limit), #23 (models and storage), #24 (rename).
 - The fetcher of #16 accepts only `200` and returns no headers. It is generalized instead of copied: conditional
   request headers, and the final status and validators returned to the caller. The homepage check keeps its
   current behaviour.
+- Validators are attached per redirect hop: only the request whose URL equals the stored `url` is conditional, so
+  a stored final URL after a redirect still gets a `304`. They are sent only when the stored row has a body: a
+  `304` for a stored error status has nothing to reuse. A `304` to a plain request fails as `robots_http_304`.
+- Until #27 wires the step into the job, the site check delegates to the step without a stored row, so robots.txt
+  is still fetched once and the job keeps its results. Any `2xx` now passes (the site check accepted only `200`).
+- Truncation is detected exactly by reading one byte over the limit.
 
 # Versions
 - crawler-commons: the latest stable release from Maven Central at implementation time, pinned in the build.

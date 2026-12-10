@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +33,9 @@ final class RedirectingFetcher {
     private final String userAgent;
 
     RedirectingFetcher(HttpClient httpClient, DiscoveryProperties properties) {
+        if (properties.userAgent() == null || properties.userAgent().isBlank()) {
+            throw new IllegalStateException("indexer.discovery.user-agent is not set");
+        }
         this.httpClient = httpClient;
         this.headersTimeout = properties.headersTimeout();
         this.bodyReadTimeout = properties.bodyReadTimeout();
@@ -39,24 +43,40 @@ final class RedirectingFetcher {
     }
 
     FetchedResponse fetchOk(URI start) throws FetchException, InterruptedException {
+        FetchedResponse fetched = fetch(start, ConditionalRequest.NONE);
+        if (fetched.status() != HTTP_OK) {
+            discard(fetched);
+            throw new FetchException(FetchFailure.http(fetched.status()));
+        }
+        return fetched;
+    }
+
+    FetchedResponse fetch(URI start, ConditionalRequest conditional) throws FetchException, InterruptedException {
         URI current = start;
         Set<URI> visited = new HashSet<>(List.of(start));
         for (int redirects = 0; ; redirects++) {
-            HttpResponse<Flow.Publisher<List<ByteBuffer>>> response = send(current);
-            int status = response.statusCode();
-            if (status == HTTP_OK) {
-                return new FetchedResponse(current, response);
+            boolean isConditional = conditional.appliesTo(current);
+            HttpResponse<Flow.Publisher<List<ByteBuffer>>> response =
+                    send(current, isConditional ? conditional : ConditionalRequest.NONE);
+            if (!REDIRECT_STATUSES.contains(response.statusCode())) {
+                return new FetchedResponse(current, response, isConditional);
             }
             response.body().subscribe(LimitedBodySubscriber.discarding());
-            if (!REDIRECT_STATUSES.contains(status)) {
-                throw new FetchException(FetchFailure.http(status));
-            }
             URI next = redirectTarget(current, response);
             if (redirects >= MAX_REDIRECTS || !visited.add(next)) {
                 throw new FetchException(FetchFailure.tooManyRedirects());
             }
             current = next;
         }
+    }
+
+    ReadBody readBodyMarkingTruncation(FetchedResponse fetched, int maxBytes)
+            throws FetchException, InterruptedException {
+        byte[] bytes = readBody(fetched, maxBytes + 1);
+        if (bytes.length <= maxBytes) {
+            return new ReadBody(bytes, false);
+        }
+        return new ReadBody(Arrays.copyOf(bytes, maxBytes), true);
     }
 
     byte[] readBody(FetchedResponse fetched, int maxBytes) throws FetchException, InterruptedException {
@@ -79,14 +99,20 @@ final class RedirectingFetcher {
         fetched.response().body().subscribe(LimitedBodySubscriber.discarding());
     }
 
-    private HttpResponse<Flow.Publisher<List<ByteBuffer>>> send(URI uri) throws FetchException, InterruptedException {
+    private HttpResponse<Flow.Publisher<List<ByteBuffer>>> send(URI uri, ConditionalRequest conditional)
+            throws FetchException, InterruptedException {
         try {
-            HttpRequest request = HttpRequest.newBuilder(uri)
+            HttpRequest.Builder request = HttpRequest.newBuilder(uri)
                     .timeout(headersTimeout)
                     .header("User-Agent", userAgent)
-                    .GET()
-                    .build();
-            return httpClient.send(request, HttpResponse.BodyHandlers.ofPublisher());
+                    .GET();
+            if (conditional.etag() != null) {
+                request.header("If-None-Match", conditional.etag());
+            }
+            if (conditional.lastModified() != null) {
+                request.header("If-Modified-Since", conditional.lastModified());
+            }
+            return httpClient.send(request.build(), HttpResponse.BodyHandlers.ofPublisher());
         } catch (IOException e) {
             throw new FetchException(FetchFailure.fromIoException(e));
         } catch (IllegalArgumentException e) {

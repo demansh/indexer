@@ -122,7 +122,8 @@ class DiscoveryJobRunnerTest {
                 Duration.ofDays(90),
                 6,
                 0.1,
-                Duration.ofMinutes(5));
+                Duration.ofMinutes(5),
+                50);
     }
 
     @Configuration(proxyBeanMethods = false)

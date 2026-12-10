@@ -33,6 +33,7 @@ indexer:
     max-failures: 6
     jitter: 0.1
     idle-poll-interval: 5m
+    max-robots-sitemaps: 50
   robots:
     max-age: 24h
 

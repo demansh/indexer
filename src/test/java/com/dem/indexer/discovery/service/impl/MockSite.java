@@ -18,7 +18,7 @@ import java.util.concurrent.Executors;
 
 final class MockSite implements AutoCloseable {
 
-    record Request(String path, String userAgent) {}
+    record Request(String path, String userAgent, String ifNoneMatch, String ifModifiedSince) {}
 
     private final HttpServer server;
     private final Map<String, HttpHandler> handlers = new ConcurrentHashMap<>();
@@ -120,7 +120,11 @@ final class MockSite implements AutoCloseable {
 
     private void dispatch(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
-        requests.add(new Request(path, exchange.getRequestHeaders().getFirst("User-Agent")));
+        requests.add(new Request(
+                path,
+                exchange.getRequestHeaders().getFirst("User-Agent"),
+                exchange.getRequestHeaders().getFirst("If-None-Match"),
+                exchange.getRequestHeaders().getFirst("If-Modified-Since")));
         HttpHandler handler = handlers.get(path);
         if (handler == null) {
             respond(exchange, 404, "text/plain", "not found");

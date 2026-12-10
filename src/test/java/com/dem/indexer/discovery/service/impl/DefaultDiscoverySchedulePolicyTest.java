@@ -136,7 +136,8 @@ class DefaultDiscoverySchedulePolicyTest {
                     Duration.ofDays(90),
                     maxFailures,
                     jitter,
-                    Duration.ofMinutes(5));
+                    Duration.ofMinutes(5),
+                    50);
             return new DefaultDiscoverySchedulePolicy(properties, new FixedRandom(randomValue));
         }
     }

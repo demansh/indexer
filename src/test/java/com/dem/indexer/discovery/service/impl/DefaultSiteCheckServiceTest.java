@@ -45,7 +45,8 @@ class DefaultSiteCheckServiceTest {
             Duration.ofDays(90),
             6,
             0.1,
-            Duration.ofMinutes(5));
+            Duration.ofMinutes(5),
+            50);
     private final HttpClient httpClient = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
             .followRedirects(HttpClient.Redirect.NEVER)
@@ -414,7 +415,7 @@ class DefaultSiteCheckServiceTest {
                 .on(
                         "/robots.txt",
                         exchange -> MockSite.streamBytes(
-                                exchange, "text/plain", 20 * DefaultSiteCheckService.MAX_ROBOTS_TXT_BYTES));
+                                exchange, "text/plain", 20 * DefaultRobotsStepService.MAX_ROBOTS_TXT_BYTES));
 
         // WHEN the site is checked
         DiscoveryResult result = checkWith(List.of(site));
@@ -433,7 +434,7 @@ class DefaultSiteCheckServiceTest {
                                 exchange,
                                 "text/plain",
                                 "<!doctype html>",
-                                2 * DefaultSiteCheckService.MAX_ROBOTS_TXT_BYTES));
+                                2 * DefaultRobotsStepService.MAX_ROBOTS_TXT_BYTES));
 
         // WHEN the site is checked
         DiscoveryResult result = checkWith(List.of(site));
@@ -484,11 +485,18 @@ class DefaultSiteCheckServiceTest {
                 Duration.ofDays(90),
                 6,
                 0.1,
-                Duration.ofMinutes(5));
+                Duration.ofMinutes(5),
+                50);
 
         // WHEN the checker is created
         // THEN creation fails naming the property
-        assertThatThrownBy(() -> new DefaultSiteCheckService(httpClient, domain -> List.of(), withoutUserAgent))
+        assertThatThrownBy(() -> new DefaultSiteCheckService(
+                        httpClient,
+                        domain -> List.of(),
+                        (canonicalRoot, stored) -> {
+                            throw new AssertionError("not called");
+                        },
+                        withoutUserAgent))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("indexer.discovery.user-agent");
     }
@@ -506,7 +514,9 @@ class DefaultSiteCheckServiceTest {
     }
 
     private DefaultSiteCheckService checker(CandidateUrlStrategy strategy) {
-        return new DefaultSiteCheckService(httpClient, strategy, properties);
+        DefaultRobotsStepService robotsStepService =
+                new DefaultRobotsStepService(httpClient, new DefaultRobotsRulesService(properties), properties);
+        return new DefaultSiteCheckService(httpClient, strategy, robotsStepService, properties);
     }
 
     private static MockSite redirectChain(MockSite site, int redirects) {

@@ -354,7 +354,8 @@ class DefaultDiscoveryJobServiceTest {
                 Duration.ofDays(90),
                 6,
                 0.1,
-                IDLE_POLL_INTERVAL);
+                IDLE_POLL_INTERVAL,
+                50);
         return new DefaultDiscoveryJobService(
                 () -> {
                     loads.incrementAndGet();
