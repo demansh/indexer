@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.dem.indexer.db.repo.model.DiscoveryResult;
 import com.dem.indexer.db.repo.model.DiscoveryStatus;
 import com.dem.indexer.discovery.config.DiscoveryProperties;
+import com.dem.indexer.discovery.model.Homepage;
+import com.dem.indexer.discovery.model.SiteCheckOutcome;
 import com.dem.indexer.discovery.service.interfaces.CandidateUrlStrategy;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -464,6 +466,46 @@ class DefaultSiteCheckServiceTest {
     }
 
     @Test
+    void inspectReturnsHomepageFinalUrlAndBytes() throws InterruptedException {
+        // GIVEN a homepage behind a redirect and a valid robots.txt
+        MockSite site = site().redirect("/", 301, "/home")
+                .on("/home", exchange -> MockSite.respond(exchange, 200, "text/html", "<html>home</html>"))
+                .robotsTxt();
+
+        // WHEN the site is inspected
+        SiteCheckOutcome outcome = checker(domain -> List.of(site.root(DOMAIN))).inspect(DOMAIN);
+
+        // THEN the homepage final URL and bytes come with the result
+        assertThat(outcome.result()).isEqualTo(DiscoveryResult.success(site.rootUrl(), site.rootUrl() + "robots.txt"));
+        assertThat(outcome.homepage())
+                .contains(new Homepage(site.rootUrl() + "home", "<html>home</html>".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void inspectKeepsHomepageWhenRobotsTxtFails() throws InterruptedException {
+        // GIVEN a homepage without robots.txt
+        MockSite site = site().html("/");
+
+        // WHEN the site is inspected
+        SiteCheckOutcome outcome = checkWithOutcome(site);
+
+        // THEN the robots failure keeps the homepage
+        assertThat(outcome.result().error()).isEqualTo("robots_http_404");
+        assertThat(outcome.homepage()).map(Homepage::finalUrl).contains(site.rootUrl());
+    }
+
+    @Test
+    void inspectHasNoHomepageWhenNoCandidatePasses() throws InterruptedException {
+        // GIVEN a single refused candidate
+        // WHEN the site is inspected
+        SiteCheckOutcome outcome = checker(domain -> List.of(refusedUri())).inspect(DOMAIN);
+
+        // THEN there is no homepage
+        assertThat(outcome.result().error()).isEqualTo("connect");
+        assertThat(outcome.homepage()).isEmpty();
+    }
+
+    @Test
     void requiresUserAgent() {
         // GIVEN properties without a user agent
         DiscoveryProperties withoutUserAgent = new DiscoveryProperties(
@@ -511,6 +553,10 @@ class DefaultSiteCheckServiceTest {
         return checker(domain ->
                         candidates.stream().map(site -> site.root(DOMAIN)).toList())
                 .check(DOMAIN);
+    }
+
+    private SiteCheckOutcome checkWithOutcome(MockSite site) throws InterruptedException {
+        return checker(domain -> List.of(site.root(DOMAIN))).inspect(DOMAIN);
     }
 
     private DefaultSiteCheckService checker(CandidateUrlStrategy strategy) {

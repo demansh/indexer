@@ -2,7 +2,9 @@ package com.dem.indexer.discovery.service.impl;
 
 import com.dem.indexer.db.repo.model.DiscoveryResult;
 import com.dem.indexer.discovery.config.DiscoveryProperties;
+import com.dem.indexer.discovery.model.Homepage;
 import com.dem.indexer.discovery.model.RobotsStepOutcome;
+import com.dem.indexer.discovery.model.SiteCheckOutcome;
 import com.dem.indexer.discovery.service.interfaces.CandidateUrlStrategy;
 import com.dem.indexer.discovery.service.interfaces.RobotsStepService;
 import com.dem.indexer.discovery.service.interfaces.SiteCheckService;
@@ -37,19 +39,27 @@ public class DefaultSiteCheckService implements SiteCheckService {
 
     @Override
     public DiscoveryResult check(String domain) throws InterruptedException {
-        String canonicalUrl;
-        try {
-            canonicalUrl = findCanonicalUrl(domain);
-        } catch (FetchException e) {
-            return DiscoveryResult.failed(null, null, e.failure().reason());
-        }
-        RobotsStepOutcome robots = robotsStepService.run(canonicalUrl, Optional.empty());
-        return robots.isSuccess()
-                ? DiscoveryResult.success(canonicalUrl, robots.observed().url())
-                : DiscoveryResult.failed(canonicalUrl, null, robots.failureReason());
+        return inspect(domain).result();
     }
 
-    private String findCanonicalUrl(String domain) throws FetchException, InterruptedException {
+    @Override
+    public SiteCheckOutcome inspect(String domain) throws InterruptedException {
+        Homepage homepage;
+        try {
+            homepage = findHomepage(domain);
+        } catch (FetchException e) {
+            return SiteCheckOutcome.withoutHomepage(
+                    DiscoveryResult.failed(null, null, e.failure().reason()));
+        }
+        String canonicalUrl = rootUrl(URI.create(homepage.finalUrl()));
+        RobotsStepOutcome robots = robotsStepService.run(canonicalUrl, Optional.empty());
+        DiscoveryResult result = robots.isSuccess()
+                ? DiscoveryResult.success(canonicalUrl, robots.observed().url())
+                : DiscoveryResult.failed(canonicalUrl, null, robots.failureReason());
+        return SiteCheckOutcome.withHomepage(result, homepage);
+    }
+
+    private Homepage findHomepage(String domain) throws FetchException, InterruptedException {
         Set<String> acceptedHosts = Set.of(domain, "www." + domain);
         FetchFailure furthest = null;
         for (URI candidate : candidates(domain)) {
@@ -72,7 +82,8 @@ public class DefaultSiteCheckService implements SiteCheckService {
         }
     }
 
-    private String checkHomepage(URI candidate, Set<String> acceptedHosts) throws FetchException, InterruptedException {
+    private Homepage checkHomepage(URI candidate, Set<String> acceptedHosts)
+            throws FetchException, InterruptedException {
         FetchedResponse fetched = fetcher.fetchOk(candidate);
         if (!acceptedHosts.contains(fetched.uri().getHost().toLowerCase(Locale.ROOT))) {
             fetcher.discard(fetched);
@@ -82,8 +93,7 @@ public class DefaultSiteCheckService implements SiteCheckService {
             fetcher.discard(fetched);
             throw new FetchException(FetchFailure.notHtml());
         }
-        fetcher.readBody(fetched, MAX_HOMEPAGE_BYTES);
-        return rootUrl(fetched.uri());
+        return new Homepage(fetched.uri().toString(), fetcher.readBody(fetched, MAX_HOMEPAGE_BYTES));
     }
 
     private static String rootUrl(URI uri) {

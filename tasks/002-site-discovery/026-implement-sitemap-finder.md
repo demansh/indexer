@@ -1,7 +1,7 @@
 ---
 id: 26
 title: Implement sitemap finder
-status: todo
+status: doing
 tags: [discovery]
 created: 2026-12-10
 ---
@@ -26,6 +26,15 @@ the homepage and guessed paths, validate each one and return the valid sitemaps.
   whether a wider rule is worth it (open question in `docs/design-worker.md`).
 - Sitemap indexes are not expanded here: only the kind is recorded (#20).
 - jsoup parses the homepage head: regular expressions on HTML are fragile, and jsoup is the standard choice.
+- Within `robots` and `html` every declared candidate is validated (a site may list several sitemaps); `guessed`
+  stops at the first valid path, since one guess is enough and each costs a request.
+- Host rules are checked before the request and again on the final URL after redirects; a candidate rejected
+  before the request does not use the `max-candidates` budget. A fetch error counts as `not_sitemap`.
+- The homepage comes from a new `SiteCheckService.inspect(domain)` (result plus final URL and bytes);
+  `check(domain)` is unchanged, so the job keeps working until #27 switches to `inspect`.
+- The finder properties are a separate record bound to the same `indexer.discovery` prefix, so the property names
+  stay as specified without growing `DiscoveryProperties`.
+- The XML root is read with StAX with DTDs and external entities disabled.
 
 # Versions
 - jsoup: the latest stable release from Maven Central at implementation time, pinned in the build.

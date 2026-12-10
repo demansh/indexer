@@ -34,6 +34,15 @@ indexer:
     jitter: 0.1
     idle-poll-interval: 5m
     max-robots-sitemaps: 50
+    sitemap-paths:
+      - /sitemap.xml
+      - /sitemap_index.xml
+      - /sitemap-index.xml
+      - /sitemap.xml.gz
+      - /wp-sitemap.xml
+      - /sitemap.txt
+    validation-read-limit: 64KB
+    max-candidates: 20
   robots:
     max-age: 24h
 
