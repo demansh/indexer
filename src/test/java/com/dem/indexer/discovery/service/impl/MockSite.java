@@ -18,6 +18,9 @@ import java.util.concurrent.Executors;
 
 final class MockSite implements AutoCloseable {
 
+    static final String URLSET =
+            "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>https://a.test/</loc></url></urlset>";
+
     record Request(String path, String userAgent, String ifNoneMatch, String ifModifiedSince) {}
 
     private final HttpServer server;
@@ -66,8 +69,12 @@ final class MockSite implements AutoCloseable {
         return on("/robots.txt", exchange -> respond(exchange, 200, "text/plain", "User-agent: *\nDisallow:\n"));
     }
 
+    MockSite sitemapXml() {
+        return on("/sitemap.xml", exchange -> respond(exchange, 200, "application/xml", URLSET));
+    }
+
     MockSite healthy() {
-        return html("/").robotsTxt();
+        return html("/").robotsTxt().sitemapXml();
     }
 
     MockSite redirect(String path, int status, String location) {

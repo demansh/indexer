@@ -1,7 +1,7 @@
 ---
 id: 26
 title: Implement sitemap finder
-status: doing
+status: done
 tags: [discovery]
 created: 2026-12-10
 ---

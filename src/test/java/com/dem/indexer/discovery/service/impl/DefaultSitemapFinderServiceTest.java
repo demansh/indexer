@@ -185,11 +185,11 @@ class DefaultSitemapFinderServiceTest {
         SitemapFinderResult result =
                 finder(List.of("/sitemap.xml"), 20).find(site.rootUrl(), rules(site, ""), Optional.of(homepage));
 
-        // THEN nothing is found; HTML candidates are rejected before a request and the redirect after it
+        // THEN nothing is found; HTML candidates are rejected before a request, the redirect on its final host
         assertThat(result.sitemaps()).isEmpty();
         assertThat(result.rejected(SitemapRejection.FOREIGN_HOST)).isEqualTo(2);
         assertThat(result.rejected(SitemapRejection.SUBDOMAIN)).isEqualTo(1);
-        assertThat(paths(site)).containsExactly("/sitemap.xml");
+        assertThat(paths(site)).containsExactly("/sitemap.xml", "/elsewhere.xml");
     }
 
     @Test

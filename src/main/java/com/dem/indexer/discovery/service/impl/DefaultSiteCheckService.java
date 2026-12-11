@@ -1,19 +1,15 @@
 package com.dem.indexer.discovery.service.impl;
 
-import com.dem.indexer.db.repo.model.DiscoveryResult;
 import com.dem.indexer.discovery.config.DiscoveryProperties;
 import com.dem.indexer.discovery.model.Homepage;
-import com.dem.indexer.discovery.model.RobotsStepOutcome;
 import com.dem.indexer.discovery.model.SiteCheckOutcome;
 import com.dem.indexer.discovery.service.interfaces.CandidateUrlStrategy;
-import com.dem.indexer.discovery.service.interfaces.RobotsStepService;
 import com.dem.indexer.discovery.service.interfaces.SiteCheckService;
 import com.dem.indexer.role.ConditionalOnDiscoveryRole;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -24,39 +20,22 @@ public class DefaultSiteCheckService implements SiteCheckService {
     static final int MAX_HOMEPAGE_BYTES = 1024 * 1024;
 
     private final CandidateUrlStrategy candidateUrlStrategy;
-    private final RobotsStepService robotsStepService;
     private final RedirectingFetcher fetcher;
 
     public DefaultSiteCheckService(
-            HttpClient discoveryHttpClient,
-            CandidateUrlStrategy candidateUrlStrategy,
-            RobotsStepService robotsStepService,
-            DiscoveryProperties properties) {
+            HttpClient discoveryHttpClient, CandidateUrlStrategy candidateUrlStrategy, DiscoveryProperties properties) {
         this.candidateUrlStrategy = candidateUrlStrategy;
-        this.robotsStepService = robotsStepService;
         this.fetcher = new RedirectingFetcher(discoveryHttpClient, properties);
     }
 
     @Override
-    public DiscoveryResult check(String domain) throws InterruptedException {
-        return inspect(domain).result();
-    }
-
-    @Override
-    public SiteCheckOutcome inspect(String domain) throws InterruptedException {
-        Homepage homepage;
+    public SiteCheckOutcome check(String domain) throws InterruptedException {
         try {
-            homepage = findHomepage(domain);
+            Homepage homepage = findHomepage(domain);
+            return SiteCheckOutcome.success(rootUrl(URI.create(homepage.finalUrl())), homepage);
         } catch (FetchException e) {
-            return SiteCheckOutcome.withoutHomepage(
-                    DiscoveryResult.failed(null, null, e.failure().reason()));
+            return SiteCheckOutcome.failed(e.failure().reason());
         }
-        String canonicalUrl = rootUrl(URI.create(homepage.finalUrl()));
-        RobotsStepOutcome robots = robotsStepService.run(canonicalUrl, Optional.empty());
-        DiscoveryResult result = robots.isSuccess()
-                ? DiscoveryResult.success(canonicalUrl, robots.observed().url())
-                : DiscoveryResult.failed(canonicalUrl, null, robots.failureReason());
-        return SiteCheckOutcome.withHomepage(result, homepage);
     }
 
     private Homepage findHomepage(String domain) throws FetchException, InterruptedException {

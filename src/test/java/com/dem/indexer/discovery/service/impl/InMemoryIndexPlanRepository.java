@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -94,6 +95,11 @@ final class InMemoryIndexPlanRepository implements IndexPlanRepository {
 
     @Override
     public List<IndexPlanEntry> fetchPage(long offset, int limit) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Optional<IndexPlanEntry> fetchById(long id) {
         throw new UnsupportedOperationException();
     }
 

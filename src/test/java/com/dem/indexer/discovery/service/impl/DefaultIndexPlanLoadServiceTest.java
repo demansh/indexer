@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -159,6 +160,11 @@ class DefaultIndexPlanLoadServiceTest {
 
         @Override
         public List<IndexPlanEntry> fetchPage(long offset, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<IndexPlanEntry> fetchById(long id) {
             throw new UnsupportedOperationException();
         }
 

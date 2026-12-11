@@ -1,21 +1,29 @@
 package com.dem.indexer.discovery.model;
 
-import com.dem.indexer.db.repo.model.DiscoveryResult;
 import java.util.Objects;
 import java.util.Optional;
 
-public record SiteCheckOutcome(DiscoveryResult result, Optional<Homepage> homepage) {
+public record SiteCheckOutcome(String canonicalUrl, Optional<Homepage> homepage, String failureReason) {
 
     public SiteCheckOutcome {
-        Objects.requireNonNull(result, "result");
         Objects.requireNonNull(homepage, "homepage");
+        if ((canonicalUrl == null) == (failureReason == null)) {
+            throw new IllegalArgumentException("Exactly one of canonicalUrl and failureReason must be set");
+        }
+        if (canonicalUrl == null && homepage.isPresent()) {
+            throw new IllegalArgumentException("A failed site check has no homepage");
+        }
     }
 
-    public static SiteCheckOutcome withoutHomepage(DiscoveryResult result) {
-        return new SiteCheckOutcome(result, Optional.empty());
+    public static SiteCheckOutcome success(String canonicalUrl, Homepage homepage) {
+        return new SiteCheckOutcome(Objects.requireNonNull(canonicalUrl, "canonicalUrl"), Optional.of(homepage), null);
     }
 
-    public static SiteCheckOutcome withHomepage(DiscoveryResult result, Homepage homepage) {
-        return new SiteCheckOutcome(result, Optional.of(homepage));
+    public static SiteCheckOutcome failed(String failureReason) {
+        return new SiteCheckOutcome(null, Optional.empty(), Objects.requireNonNull(failureReason, "failureReason"));
+    }
+
+    public boolean isSuccess() {
+        return canonicalUrl != null;
     }
 }

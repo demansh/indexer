@@ -8,14 +8,21 @@ import com.dem.indexer.db.repo.model.DueCursor;
 import com.dem.indexer.db.repo.model.DueSite;
 import com.dem.indexer.discovery.config.DiscoveryProperties;
 import com.dem.indexer.discovery.model.DiscoveryPassSummary;
+import com.dem.indexer.discovery.model.FailedStep;
+import com.dem.indexer.discovery.model.SiteObservation;
+import com.dem.indexer.discovery.model.SitemapRejection;
+import com.dem.indexer.discovery.service.interfaces.DiscoverySaveService;
 import com.dem.indexer.discovery.service.interfaces.DiscoverySchedulePolicy;
-import com.dem.indexer.discovery.service.interfaces.SiteCheckService;
+import com.dem.indexer.discovery.service.interfaces.SiteDiscoveryService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -35,7 +42,8 @@ final class DiscoveryPass {
     private static final long POLL_MILLIS = 50;
 
     private final IndexPlanRepository repository;
-    private final SiteCheckService siteCheckService;
+    private final SiteDiscoveryService siteDiscoveryService;
+    private final DiscoverySaveService saveService;
     private final DiscoverySchedulePolicy schedulePolicy;
     private final DiscoveryProperties properties;
     private final Clock clock;
@@ -49,18 +57,22 @@ final class DiscoveryPass {
     private final AtomicLong failed = new AtomicLong();
     private final AtomicLong retired = new AtomicLong();
     private final AtomicLong leftPending = new AtomicLong();
+    private final Map<FailedStep, AtomicLong> failuresByStep = new ConcurrentHashMap<>();
+    private final Map<SitemapRejection, AtomicLong> sitemapRejections = new ConcurrentHashMap<>();
     private final long startNanos = System.nanoTime();
     private volatile long stopNanos;
 
     DiscoveryPass(
             IndexPlanRepository repository,
-            SiteCheckService siteCheckService,
+            SiteDiscoveryService siteDiscoveryService,
+            DiscoverySaveService saveService,
             DiscoverySchedulePolicy schedulePolicy,
             DiscoveryProperties properties,
             Clock clock,
             BooleanSupplier stopRequested) {
         this.repository = repository;
-        this.siteCheckService = siteCheckService;
+        this.siteDiscoveryService = siteDiscoveryService;
+        this.saveService = saveService;
         this.schedulePolicy = schedulePolicy;
         this.properties = properties;
         this.clock = clock;
@@ -86,7 +98,9 @@ final class DiscoveryPass {
                 retired.get(),
                 leftPending.get(),
                 !stopping.get(),
-                Duration.ofNanos(System.nanoTime() - startNanos));
+                Duration.ofNanos(System.nanoTime() - startNanos),
+                snapshot(failuresByStep, FailedStep.class),
+                snapshot(sitemapRejections, SitemapRejection.class));
     }
 
     private void dispatchDueSites(ExecutorService executor) throws InterruptedException {
@@ -150,17 +164,17 @@ final class DiscoveryPass {
 
     private void process(DueSite site) {
         try {
-            check(site).ifPresentOrElse(result -> save(site, result), leftPending::incrementAndGet);
+            discover(site).ifPresentOrElse(observation -> save(site, observation), leftPending::incrementAndGet);
         } finally {
             permits.release();
             logProgressIfDue(processed.incrementAndGet());
         }
     }
 
-    private Optional<DiscoveryResult> check(DueSite site) {
+    private Optional<SiteObservation> discover(DueSite site) {
         try {
-            DiscoveryResult result = siteCheckService.check(site.domain());
-            return Thread.currentThread().isInterrupted() ? Optional.empty() : Optional.of(result);
+            SiteObservation observation = siteDiscoveryService.discover(site);
+            return Thread.currentThread().isInterrupted() ? Optional.empty() : Optional.of(observation);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Optional.empty();
@@ -168,17 +182,18 @@ final class DiscoveryPass {
             if (Thread.currentThread().isInterrupted()) {
                 return Optional.empty();
             }
-            log.warn("Unexpected error while checking {}", site.domain(), e);
-            return Optional.of(DiscoveryResult.failed(null, null, INTERNAL_ERROR));
+            log.warn("Unexpected error while discovering {}", site.domain(), e);
+            return Optional.of(SiteObservation.internalError(DiscoveryResult.failed(null, null, INTERNAL_ERROR)));
         }
     }
 
-    private void save(DueSite site, DiscoveryResult result) {
+    private void save(DueSite site, SiteObservation observation) {
+        DiscoveryResult result = observation.result();
         DiscoverySchedule schedule;
         try {
             OffsetDateTime now = OffsetDateTime.now(clock);
             schedule = schedulePolicy.next(result, site.failures(), now);
-            repository.saveDiscovery(site.id(), result, now, schedule);
+            saveService.save(site, observation, now, schedule);
         } catch (RuntimeException e) {
             leftPending.incrementAndGet();
             int errors = consecutiveDbErrors.incrementAndGet();
@@ -189,11 +204,13 @@ final class DiscoveryPass {
             return;
         }
         consecutiveDbErrors.set(0);
+        countSitemapRejections(observation);
         if (result.status() == DiscoveryStatus.SUCCESS) {
             succeeded.incrementAndGet();
             return;
         }
         failed.incrementAndGet();
+        observation.failedStep().ifPresent(step -> increment(failuresByStep, step));
         if (schedule.isRetired()) {
             retired.incrementAndGet();
             log.info(
@@ -231,12 +248,56 @@ final class DiscoveryPass {
             return;
         }
         log.info(
-                "Discovery progress: processed {}, success {}, failed {}, retired {}, {} sites/s",
+                "Discovery progress: processed {}, success {}, failed {} ({}), retired {}, rejected sitemaps {}, {} sites/s",
                 processedSites,
                 succeeded.get(),
                 failed.get(),
+                describeFailures(snapshot(failuresByStep, FailedStep.class)),
                 retired.get(),
+                describeRejections(snapshot(sitemapRejections, SitemapRejection.class)),
                 ratePerSecond(processedSites, Duration.ofNanos(System.nanoTime() - startNanos)));
+    }
+
+    private void countSitemapRejections(SiteObservation observation) {
+        observation
+                .sitemaps()
+                .ifPresent(sitemaps -> sitemaps.rejections()
+                        .forEach((rejection, count) -> sitemapRejections
+                                .computeIfAbsent(rejection, ignored -> new AtomicLong())
+                                .addAndGet(count)));
+    }
+
+    private static <K> void increment(Map<K, AtomicLong> counts, K key) {
+        counts.computeIfAbsent(key, ignored -> new AtomicLong()).incrementAndGet();
+    }
+
+    private static <K extends Enum<K>> Map<K, Long> snapshot(Map<K, AtomicLong> counts, Class<K> type) {
+        Map<K, Long> snapshot = new EnumMap<>(type);
+        counts.forEach((key, count) -> snapshot.put(key, count.get()));
+        return snapshot;
+    }
+
+    static String describeFailures(Map<FailedStep, Long> failures) {
+        StringBuilder description = new StringBuilder();
+        for (FailedStep step : FailedStep.values()) {
+            appendCount(description, step.label(), failures.getOrDefault(step, 0L));
+        }
+        return description.toString();
+    }
+
+    static String describeRejections(Map<SitemapRejection, Long> rejections) {
+        StringBuilder description = new StringBuilder();
+        for (SitemapRejection rejection : SitemapRejection.values()) {
+            appendCount(description, rejection.label(), rejections.getOrDefault(rejection, 0L));
+        }
+        return description.toString();
+    }
+
+    private static void appendCount(StringBuilder description, String label, long count) {
+        if (!description.isEmpty()) {
+            description.append(", ");
+        }
+        description.append(label).append(' ').append(count);
     }
 
     static String ratePerSecond(long sites, Duration elapsed) {

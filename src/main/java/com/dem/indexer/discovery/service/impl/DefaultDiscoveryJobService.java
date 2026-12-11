@@ -4,9 +4,10 @@ import com.dem.indexer.db.repo.IndexPlanRepository;
 import com.dem.indexer.discovery.config.DiscoveryProperties;
 import com.dem.indexer.discovery.model.DiscoveryPassSummary;
 import com.dem.indexer.discovery.service.interfaces.DiscoveryJobService;
+import com.dem.indexer.discovery.service.interfaces.DiscoverySaveService;
 import com.dem.indexer.discovery.service.interfaces.DiscoverySchedulePolicy;
 import com.dem.indexer.discovery.service.interfaces.IndexPlanLoadService;
-import com.dem.indexer.discovery.service.interfaces.SiteCheckService;
+import com.dem.indexer.discovery.service.interfaces.SiteDiscoveryService;
 import com.dem.indexer.role.ConditionalOnDiscoveryRole;
 import java.time.Clock;
 import java.util.Objects;
@@ -25,7 +26,8 @@ public class DefaultDiscoveryJobService implements DiscoveryJobService {
 
     private final IndexPlanLoadService loadService;
     private final IndexPlanRepository repository;
-    private final SiteCheckService siteCheckService;
+    private final SiteDiscoveryService siteDiscoveryService;
+    private final DiscoverySaveService saveService;
     private final DiscoverySchedulePolicy schedulePolicy;
     private final DiscoveryProperties properties;
     private final Clock clock;
@@ -33,13 +35,15 @@ public class DefaultDiscoveryJobService implements DiscoveryJobService {
     public DefaultDiscoveryJobService(
             IndexPlanLoadService loadService,
             IndexPlanRepository repository,
-            SiteCheckService siteCheckService,
+            SiteDiscoveryService siteDiscoveryService,
+            DiscoverySaveService saveService,
             DiscoverySchedulePolicy schedulePolicy,
             DiscoveryProperties properties,
             Clock clock) {
         this.loadService = loadService;
         this.repository = repository;
-        this.siteCheckService = siteCheckService;
+        this.siteDiscoveryService = siteDiscoveryService;
+        this.saveService = saveService;
         this.schedulePolicy = schedulePolicy;
         this.properties = properties;
         this.clock = clock;
@@ -67,19 +71,22 @@ public class DefaultDiscoveryJobService implements DiscoveryJobService {
     public DiscoveryPassSummary runPass(BooleanSupplier stopRequested) {
         Objects.requireNonNull(stopRequested, "stopRequested");
         DiscoveryPassSummary summary = new DiscoveryPass(
-                        repository, siteCheckService, schedulePolicy, properties, clock, stopRequested)
+                        repository, siteDiscoveryService, saveService, schedulePolicy, properties, clock, stopRequested)
                 .execute();
         if (summary.processed() == 0 && summary.completed()) {
             log.debug("Discovery pass found no due sites");
             return summary;
         }
         log.info(
-                "Discovery pass {}: processed {}, success {}, failed {}, retired {}, left pending {}, {} sites/s, in {} s",
+                "Discovery pass {}: processed {}, success {}, failed {} ({}), retired {}, rejected sitemaps {},"
+                        + " left pending {}, {} sites/s, in {} s",
                 summary.completed() ? "completed" : "stopped",
                 summary.processed(),
                 summary.succeeded(),
                 summary.failed(),
+                DiscoveryPass.describeFailures(summary.failuresByStep()),
                 summary.retired(),
+                DiscoveryPass.describeRejections(summary.sitemapRejections()),
                 summary.leftPending(),
                 DiscoveryPass.ratePerSecond(summary.processed(), summary.elapsed()),
                 summary.elapsed().toSeconds());

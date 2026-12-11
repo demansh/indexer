@@ -8,6 +8,7 @@ import com.dem.indexer.db.repo.model.IndexPlanEntry;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface IndexPlanRepository {
 
@@ -20,6 +21,8 @@ public interface IndexPlanRepository {
     boolean requestEarlyRecheck(long id, OffsetDateTime now);
 
     List<IndexPlanEntry> fetchPage(long offset, int limit);
+
+    Optional<IndexPlanEntry> fetchById(long id);
 
     long countAll();
 }

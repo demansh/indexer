@@ -1,7 +1,7 @@
 ---
 id: 27
 title: Add robots.txt and sitemap steps to discovery job
-status: todo
+status: done
 tags: [discovery]
 created: 2026-12-10
 ---
@@ -16,6 +16,14 @@ the result of the site and save everything observed atomically. Depends on #21, 
 - Each step writes only what it observed: a site that fails before a step keeps the data of that step from the
   previous run (robots.txt row, sitemaps), so a short outage does not wipe it.
 - HTTP requests run outside the transaction; a DB connection is taken only for the save of one site.
+- The site check is back to its own job: canonical root and homepage (`SiteCheckOutcome`). The robots.txt step
+  moved out of it into `SiteDiscoveryService`, which runs the HTTP steps of one site and returns a
+  `SiteObservation`; `DiscoverySaveService` writes it in one `@Transactional` call.
+- The stored robots.txt is read before the HTTP steps in a short read of its own: the validators and, for a `304`,
+  the body are needed, and no connection is held while waiting for the network.
+- A `304` whose stored copy disappeared before the save fails the save (rolled back, the site stays due).
+- The admin endpoint is `GET /admin/index-plan/{id}/discovery` (API role, repositories directly); robots.txt is
+  returned without its body.
 
 # Versions
 No new dependencies beyond #25 and #26.

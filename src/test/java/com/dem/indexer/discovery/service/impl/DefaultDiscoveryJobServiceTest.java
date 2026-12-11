@@ -7,14 +7,16 @@ import com.dem.indexer.db.repo.model.DiscoveryStatus;
 import com.dem.indexer.discovery.config.DiscoveryProperties;
 import com.dem.indexer.discovery.model.DiscoveryPassSummary;
 import com.dem.indexer.discovery.model.LoadSummary;
+import com.dem.indexer.discovery.model.SiteObservation;
 import com.dem.indexer.discovery.service.interfaces.DiscoveryJobService;
-import com.dem.indexer.discovery.service.interfaces.SiteCheckService;
+import com.dem.indexer.discovery.service.interfaces.SiteDiscoveryService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -36,7 +38,7 @@ class DefaultDiscoveryJobServiceTest {
     void savesResultOfEverySiteWithClockTime() {
         // GIVEN five pending sites, fetched in batches of two, and a checker that succeeds for site0 only
         repository.withSites(5);
-        SiteCheckService checker = domain -> domain.equals("site0.test")
+        Checker checker = domain -> domain.equals("site0.test")
                 ? DiscoveryResult.success("https://site0.test/", "https://site0.test/robots.txt")
                 : DiscoveryResult.failed(null, null, "dns");
 
@@ -60,7 +62,7 @@ class DefaultDiscoveryJobServiceTest {
         // GIVEN a pass that has finished every site
         repository.withSites(3);
         AtomicInteger checks = new AtomicInteger();
-        SiteCheckService checker = domain -> {
+        Checker checker = domain -> {
             checks.incrementAndGet();
             return DiscoveryResult.failed(null, null, "dns");
         };
@@ -82,7 +84,7 @@ class DefaultDiscoveryJobServiceTest {
         repository.withSites(40);
         AtomicInteger inFlight = new AtomicInteger();
         AtomicInteger maxInFlight = new AtomicInteger();
-        SiteCheckService checker = domain -> {
+        Checker checker = domain -> {
             maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
             try {
                 Thread.sleep(20);
@@ -104,7 +106,7 @@ class DefaultDiscoveryJobServiceTest {
     void checkerExceptionIsSavedAsInternalFailure() {
         // GIVEN three sites and a checker that throws for site1
         repository.withSites(3);
-        SiteCheckService checker = domain -> {
+        Checker checker = domain -> {
             if (domain.equals("site1.test")) {
                 throw new IllegalStateException("boom");
             }
@@ -126,7 +128,7 @@ class DefaultDiscoveryJobServiceTest {
         // GIVEN two quick sites and two sites whose checks block until interrupted
         repository.withSites(4);
         CountDownLatch slowStarted = new CountDownLatch(2);
-        SiteCheckService checker = domain -> {
+        Checker checker = domain -> {
             if (domain.equals("site2.test") || domain.equals("site3.test")) {
                 slowStarted.countDown();
                 Thread.sleep(Duration.ofMinutes(1));
@@ -151,7 +153,7 @@ class DefaultDiscoveryJobServiceTest {
         // GIVEN one site whose check finishes shortly after shutdown is requested
         repository.withSites(1);
         AtomicBoolean checkStarted = new AtomicBoolean();
-        SiteCheckService checker = domain -> {
+        Checker checker = domain -> {
             checkStarted.set(true);
             Thread.sleep(GRACE_PERIOD.dividedBy(4));
             return DiscoveryResult.failed(null, null, "dns");
@@ -170,7 +172,7 @@ class DefaultDiscoveryJobServiceTest {
         // GIVEN twenty sites, a database that rejects every save and a limit of three consecutive save errors
         repository.withSites(20);
         repository.failSavesWhere(id -> true);
-        SiteCheckService checker = domain -> DiscoveryResult.failed(null, null, "dns");
+        Checker checker = domain -> DiscoveryResult.failed(null, null, "dns");
 
         // WHEN the job runs one site at a time
         DiscoveryPassSummary summary = service(checker, 10, 1, 3).runPass(() -> false);
@@ -189,7 +191,7 @@ class DefaultDiscoveryJobServiceTest {
         long failingId = repository.idOf("site1.test");
         repository.failSavesWhere(id -> id == failingId);
         AtomicInteger checks = new AtomicInteger();
-        SiteCheckService checker = domain -> {
+        Checker checker = domain -> {
             checks.incrementAndGet();
             return DiscoveryResult.failed(null, null, "dns");
         };
@@ -210,7 +212,7 @@ class DefaultDiscoveryJobServiceTest {
         repository.withSites(3);
         repository.failFetches();
         AtomicInteger checks = new AtomicInteger();
-        SiteCheckService checker = domain -> {
+        Checker checker = domain -> {
             checks.incrementAndGet();
             return DiscoveryResult.failed(null, null, "dns");
         };
@@ -227,7 +229,7 @@ class DefaultDiscoveryJobServiceTest {
     void savesNextTimeAndFailuresFromSchedulePolicy() {
         // GIVEN a successful site, a site failing with a transient error and one failing with a permanent error
         repository.withSites(3);
-        SiteCheckService checker = domain -> switch (domain) {
+        Checker checker = domain -> switch (domain) {
             case "site0.test" -> DiscoveryResult.success("https://site0.test/", "https://site0.test/robots.txt");
             case "site1.test" -> DiscoveryResult.failed(null, null, "timeout");
             default -> DiscoveryResult.failed(null, null, "dns");
@@ -255,7 +257,7 @@ class DefaultDiscoveryJobServiceTest {
         repository.schedule("site3.test", failure, at(NOW.plus(Duration.ofHours(1))), 1);
         repository.schedule("site4.test", failure, null, 6);
         List<String> checked = new CopyOnWriteArrayList<>();
-        SiteCheckService checker = domain -> {
+        Checker checker = domain -> {
             checked.add(domain);
             return failure;
         };
@@ -291,7 +293,7 @@ class DefaultDiscoveryJobServiceTest {
         repository.withSites(1);
         MutableClock clock = new MutableClock(NOW);
         AtomicInteger checks = new AtomicInteger();
-        SiteCheckService checker = domain -> {
+        Checker checker = domain -> {
             checks.incrementAndGet();
             return DiscoveryResult.failed(null, null, "timeout");
         };
@@ -329,12 +331,12 @@ class DefaultDiscoveryJobServiceTest {
     }
 
     private DiscoveryJobService service(
-            SiteCheckService checker, int fetchBatchSize, int concurrency, int maxConsecutiveDbErrors) {
+            Checker checker, int fetchBatchSize, int concurrency, int maxConsecutiveDbErrors) {
         return service(checker, fetchBatchSize, concurrency, maxConsecutiveDbErrors, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private DiscoveryJobService service(
-            SiteCheckService checker, int fetchBatchSize, int concurrency, int maxConsecutiveDbErrors, Clock clock) {
+            Checker checker, int fetchBatchSize, int concurrency, int maxConsecutiveDbErrors, Clock clock) {
         DiscoveryProperties properties = new DiscoveryProperties(
                 null,
                 1,
@@ -362,10 +364,26 @@ class DefaultDiscoveryJobServiceTest {
                     return new LoadSummary(0, 0);
                 },
                 repository,
-                checker,
+                discoveryOf(checker),
+                (site, observation, discoveredAt, schedule) ->
+                        repository.saveDiscovery(site.id(), observation.result(), discoveredAt, schedule),
                 new DefaultDiscoverySchedulePolicy(properties, new MidpointRandom()),
                 properties,
                 clock);
+    }
+
+    @FunctionalInterface
+    interface Checker {
+        DiscoveryResult check(String domain) throws InterruptedException;
+    }
+
+    private static SiteDiscoveryService discoveryOf(Checker checker) {
+        return site -> {
+            DiscoveryResult result = checker.check(site.domain());
+            return result.status() == DiscoveryStatus.SUCCESS
+                    ? new SiteObservation(result, Optional.empty(), Optional.empty(), Optional.empty())
+                    : SiteObservation.siteCheckFailed(result);
+        };
     }
 
     private static OffsetDateTime at(Instant instant) {

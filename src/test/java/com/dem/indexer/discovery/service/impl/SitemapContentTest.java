@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.dem.indexer.db.repo.model.SitemapKind;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class SitemapContentTest {
@@ -67,8 +69,11 @@ class SitemapContentTest {
 
     @Test
     void decompressesPrefixOfTruncatedGzip() {
-        // GIVEN a gzip urlset cut in the middle
-        byte[] gzip = DefaultSitemapFinderServiceTest.gzip(URLSET_START + "x".repeat(10_000) + "</url></urlset>");
+        // GIVEN a gzip urlset of many entries cut in the middle
+        String entries = IntStream.range(0, 5_000)
+                .mapToObj(i -> "<url><loc>https://a.test/page-" + i + "</loc></url>")
+                .collect(Collectors.joining());
+        byte[] gzip = DefaultSitemapFinderServiceTest.gzip(URLSET_START + "</url>" + entries + "</urlset>");
         byte[] truncated = Arrays.copyOf(gzip, gzip.length / 2);
 
         // WHEN it is detected as gzip and its prefix decompressed

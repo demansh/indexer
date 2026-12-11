@@ -3,7 +3,7 @@ package com.dem.indexer.discovery.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dem.indexer.TestcontainersConfiguration;
-import com.dem.indexer.db.repo.model.DiscoveryResult;
+import com.dem.indexer.discovery.model.SiteCheckOutcome;
 import com.dem.indexer.discovery.service.interfaces.SiteCheckService;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -87,7 +87,7 @@ class DiscoveryJobRunnerIntegrationTest {
             return domain -> {
                 CHECK_STARTED.countDown();
                 RELEASE_CHECK.await();
-                return DiscoveryResult.failed(null, null, "dns");
+                return SiteCheckOutcome.failed("dns");
             };
         }
     }

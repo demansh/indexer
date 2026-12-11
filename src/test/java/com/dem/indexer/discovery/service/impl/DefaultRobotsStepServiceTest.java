@@ -260,6 +260,22 @@ class DefaultRobotsStepServiceTest {
     }
 
     @Test
+    void htmlBodyOverLimitFailsAndIsMarkedTruncated() throws InterruptedException {
+        // GIVEN an HTML page twice the read limit served as text/plain
+        int limit = DefaultRobotsStepService.MAX_ROBOTS_TXT_BYTES;
+        MockSite site = site().on(
+                        "/robots.txt",
+                        exchange -> MockSite.streamBytes(exchange, "text/plain", "<!doctype html>", 2 * limit));
+
+        // WHEN the step runs
+        RobotsStepOutcome outcome = service.run(site.rootUrl(), Optional.empty());
+
+        // THEN it fails with robots_html and the observed body is cut at the limit
+        assertThat(outcome.failureReason()).isEqualTo("robots_html");
+        assertThat(outcome.observed().bodyTruncated()).isTrue();
+    }
+
+    @Test
     void bodyOfExactlyTheLimitIsNotTruncated() throws InterruptedException {
         // GIVEN a robots.txt of exactly the read limit
         int limit = DefaultRobotsStepService.MAX_ROBOTS_TXT_BYTES;

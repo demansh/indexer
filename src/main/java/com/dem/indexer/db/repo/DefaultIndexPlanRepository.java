@@ -12,10 +12,13 @@ import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
+import org.jooq.Record10;
 import org.jooq.Records;
+import org.jooq.SelectSelectStep;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
@@ -103,17 +106,7 @@ public class DefaultIndexPlanRepository implements IndexPlanRepository {
         if (limit <= 0) {
             throw new IllegalArgumentException("limit must be positive: " + limit);
         }
-        return dsl.select(
-                        INDEX_PLAN.ID,
-                        INDEX_PLAN.DOMAIN,
-                        INDEX_PLAN.CANONICAL_URL,
-                        INDEX_PLAN.ROBOTS_TXT_URL,
-                        INDEX_PLAN.DISCOVERY_STATUS,
-                        INDEX_PLAN.DISCOVERY_ERROR,
-                        INDEX_PLAN.LAST_DISCOVERY_AT,
-                        INDEX_PLAN.NEXT_DISCOVERY_AT,
-                        INDEX_PLAN.DISCOVERY_FAILURES,
-                        INDEX_PLAN.CREATED_AT)
+        return selectEntries()
                 .from(INDEX_PLAN)
                 .orderBy(INDEX_PLAN.ID)
                 .limit(limit)
@@ -122,8 +115,42 @@ public class DefaultIndexPlanRepository implements IndexPlanRepository {
     }
 
     @Override
+    public Optional<IndexPlanEntry> fetchById(long id) {
+        return selectEntries()
+                .from(INDEX_PLAN)
+                .where(INDEX_PLAN.ID.eq(id))
+                .fetchOptional(Records.mapping(IndexPlanEntry::new));
+    }
+
+    @Override
     public long countAll() {
         return dsl.selectCount().from(INDEX_PLAN).fetchSingle().value1();
+    }
+
+    private SelectSelectStep<
+                    Record10<
+                            Long,
+                            String,
+                            String,
+                            String,
+                            String,
+                            String,
+                            OffsetDateTime,
+                            OffsetDateTime,
+                            Integer,
+                            OffsetDateTime>>
+            selectEntries() {
+        return dsl.select(
+                INDEX_PLAN.ID,
+                INDEX_PLAN.DOMAIN,
+                INDEX_PLAN.CANONICAL_URL,
+                INDEX_PLAN.ROBOTS_TXT_URL,
+                INDEX_PLAN.DISCOVERY_STATUS,
+                INDEX_PLAN.DISCOVERY_ERROR,
+                INDEX_PLAN.LAST_DISCOVERY_AT,
+                INDEX_PLAN.NEXT_DISCOVERY_AT,
+                INDEX_PLAN.DISCOVERY_FAILURES,
+                INDEX_PLAN.CREATED_AT);
     }
 
     private static Field<String> urlToSave(Field<String> column, String discoveredUrl, boolean isSuccess) {
